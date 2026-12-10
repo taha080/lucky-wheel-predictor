@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v6";
+  var APP_VERSION = "v7";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -307,30 +307,61 @@
           : "Updated for next bet — same best numbers this time.";
         body.appendChild(upd);
       }
-      var grid = document.createElement("div");
-      grid.className = "pick-grid";
-      pred.recommended.forEach(function (r, i) {
-        var card = document.createElement("div");
-        var isNew = justUpdated && changedPicks.indexOf(r.number) !== -1;
-        card.className = "pick-card" + (i === 0 ? " top" : "") +
-          (isNew ? " changed" : "");
-        var num = document.createElement("div");
-        num.className = "pick-num"; num.textContent = r.number;
-        var p = document.createElement("div");
-        p.className = "pick-pct"; p.textContent = pct(r.prob);
-        var dot = document.createElement("div");
-        dot.className = "pick-dot";
-        dot.style.background = M.NUMBER_COLOR[r.number].hex;
-        card.appendChild(num); card.appendChild(p); card.appendChild(dot);
-        if (isNew) {
-          var badge = document.createElement("div");
-          badge.className = "new-badge";
-          badge.textContent = "NEW";
-          card.appendChild(badge);
-        }
-        grid.appendChild(card);
+      // Did the previous sets hit the newest result? (walk-forward:
+      // sets rebuilt from history before that result — no look-ahead)
+      var hits = M.hitTracker(spins, {
+        halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
+        priorStrength: CONFIG.PRIOR_STRENGTH || 50
       });
-      body.appendChild(grid);
+      if (hits.last) {
+        var hitBanner = document.createElement("div");
+        hitBanner.className = "hit-banner";
+        hitBanner.innerHTML = "Last result <b>" + hits.last.number + "</b>" +
+          " — Set A: <b class='" + (hits.last.setAHit ? "hit-yes" : "hit-no") +
+          "'>" + (hits.last.setAHit ? "HIT" : "miss") + "</b>" +
+          " · Set B: <b class='" + (hits.last.setBHit ? "hit-yes" : "hit-no") +
+          "'>" + (hits.last.setBHit ? "HIT" : "miss") + "</b>";
+        body.appendChild(hitBanner);
+      }
+
+      function renderSet(title, picks, coverage, markNew) {
+        var head = document.createElement("h3");
+        head.className = "set-title";
+        head.textContent = title;
+        body.appendChild(head);
+        var grid = document.createElement("div");
+        grid.className = "pick-grid";
+        picks.forEach(function (r, i) {
+          var card = document.createElement("div");
+          var isNew = markNew && justUpdated &&
+            changedPicks.indexOf(r.number) !== -1;
+          card.className = "pick-card" + (i === 0 ? " top" : "") +
+            (isNew ? " changed" : "");
+          var num = document.createElement("div");
+          num.className = "pick-num"; num.textContent = r.number;
+          var p = document.createElement("div");
+          p.className = "pick-pct"; p.textContent = pct(r.prob);
+          var dot = document.createElement("div");
+          dot.className = "pick-dot";
+          dot.style.background = M.NUMBER_COLOR[r.number].hex;
+          card.appendChild(num); card.appendChild(p); card.appendChild(dot);
+          if (isNew) {
+            var badge = document.createElement("div");
+            badge.className = "new-badge";
+            badge.textContent = "NEW";
+            card.appendChild(badge);
+          }
+          grid.appendChild(card);
+        });
+        body.appendChild(grid);
+        var cov = document.createElement("div");
+        cov.className = "coverage";
+        cov.innerHTML = "Together, these " + picks.length +
+          " numbers come about <b>" + pct(coverage, 0) + "</b> of the time.";
+        body.appendChild(cov);
+      }
+
+      renderSet("Set A — Best chance", pred.setA.picks, pred.setA.coverage, true);
 
       var backup = document.createElement("div");
       backup.className = "backup-row";
@@ -338,11 +369,13 @@
         " <span class='backup-pct'>" + pct(pred.backup.prob) + "</span>";
       body.appendChild(backup);
 
-      var cov = document.createElement("div");
-      cov.className = "coverage";
-      cov.innerHTML = "Together, these " + pred.recommended.length +
-        " numbers come about <b>" + pct(pred.coverage, 0) + "</b> of the time.";
-      body.appendChild(cov);
+      renderSet("Set B — Fresh rotation", pred.setB.picks, pred.setB.coverage, false);
+
+      var honest = document.createElement("p");
+      honest.className = "set-honest";
+      honest.textContent = "Set A has the highest chance. Set B is only " +
+        "for variety — same game, lower chance.";
+      body.appendChild(honest);
     }
 
     var how = $("howBody");
@@ -516,6 +549,31 @@
       cards.appendChild(c);
     });
     body.appendChild(cards);
+
+    // Hit record: walk-forward — each past result checked against the
+    // sets the app would have shown before it. Honest record only;
+    // past hits do not change the next spin.
+    var hitTitle = document.createElement("h3");
+    hitTitle.className = "section-title";
+    hitTitle.textContent = "Set A / Set B record";
+    body.appendChild(hitTitle);
+    var hits = M.hitTracker(spins, {
+      halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
+      priorStrength: CONFIG.PRIOR_STRENGTH || 50
+    });
+    var hitBox = document.createElement("div");
+    hitBox.className = "hit-record";
+    if (hits.evaluated) {
+      hitBox.innerHTML = "Set A hit <b>" + hits.setAHits + " of last " +
+        hits.evaluated + "</b> · Set B hit <b>" + hits.setBHits +
+        " of last " + hits.evaluated + "</b>" +
+        "<br><span class='hit-note'>Checked honestly: each result against " +
+        "the numbers shown before it. Past hits do not change the next spin.</span>";
+    } else {
+      hitBox.innerHTML = "Add more results — the record starts after " +
+        (M.MIN_SPINS_FOR_PREDICTION + 1) + " saved results.";
+    }
+    body.appendChild(hitBox);
 
     var stripTitle = document.createElement("h3");
     stripTitle.className = "section-title";

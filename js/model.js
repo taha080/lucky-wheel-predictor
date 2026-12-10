@@ -75,6 +75,39 @@
     return probs;
   }
 
+  var FRESH_WINDOW = 20; // Set B favours numbers not seen in last ~20
+
+  // Set B — "Fresh rotation": the next-best numbers OUTSIDE Set A,
+  // weighted toward numbers not seen in the last ~20 results, so the
+  // user gets a genuinely different set to look at. Honest limit: this
+  // is variety only. Set B's real chance (its coverage) is LOWER than
+  // Set A's, and rotating numbers does not change the odds of any spin.
+  function freshRotation(spins, probs, exclude) {
+    var lastSeenAge = new Array(28).fill(null);
+    spins.forEach(function (n, i) {
+      if (isValidNumber(n)) lastSeenAge[n] = spins.length - 1 - i;
+    });
+    var scored = [];
+    for (var n = 0; n < 28; n++) {
+      if (exclude.indexOf(n) !== -1) continue;
+      var age = lastSeenAge[n] === null ? FRESH_WINDOW : lastSeenAge[n];
+      // Freshness factor: just seen = 0.7, not seen in 20+ = 1.8.
+      var factor = 0.7 + Math.min(age, FRESH_WINDOW) / FRESH_WINDOW * 1.1;
+      scored.push({ number: n, prob: probs[n], score: probs[n] * factor,
+                    gap: lastSeenAge[n] });
+    }
+    scored.sort(function (a, b) {
+      return b.score - a.score || b.prob - a.prob || a.number - b.number;
+    });
+    // Display in honest probability order (percentages read top-down).
+    var picks = scored.slice(0, RECOMMENDED_COUNT)
+      .sort(function (a, b) { return b.prob - a.prob || a.number - b.number; });
+    return {
+      picks: picks,
+      coverage: picks.reduce(function (s, r) { return s + r.prob; }, 0)
+    };
+  }
+
   // Full prediction bundle for the Predict tab.
   function predict(spins, opts) {
     var probs = blendedProbabilities(spins, opts);
@@ -85,6 +118,8 @@
     var recommended = ranked.slice(0, RECOMMENDED_COUNT);
     var backup = ranked[RECOMMENDED_COUNT];
     var coverage = recommended.reduce(function (s, r) { return s + r.prob; }, 0);
+    var setB = freshRotation(spins, probs,
+      recommended.map(function (r) { return r.number; }));
 
     var colors = COLOR_GROUPS.map(function (g) {
       var p = g.numbers.reduce(function (s, n) { return s + probs[n]; }, 0);
@@ -109,11 +144,42 @@
       recommended: recommended,
       backup: backup,
       coverage: coverage,
+      setA: { picks: recommended, backup: backup, coverage: coverage },
+      setB: setB,
       colors: colors,
       smallProb: smallProb,
       bigProb: 1 - smallProb,
       oddProb: oddProb,
       evenProb: 1 - oddProb
+    };
+  }
+
+  // Hit tracker (walk-forward): for each of the last `window` results,
+  // rebuild the sets from history BEFORE that result and check whether
+  // the result was in Set A / Set B. No look-ahead — exactly what the
+  // app would have shown at the time. spins OLDEST first.
+  function hitTracker(spins, opts) {
+    opts = opts || {};
+    var windowSize = opts.window || 30;
+    var valid = spins.filter(isValidNumber);
+    var start = Math.max(MIN_SPINS_FOR_PREDICTION, valid.length - windowSize);
+    var evaluated = 0, setAHits = 0, setBHits = 0, last = null;
+    for (var i = start; i < valid.length; i++) {
+      var pred = predict(valid.slice(0, i), opts);
+      var n = valid[i];
+      var aHit = pred.setA.picks.some(function (r) { return r.number === n; });
+      var bHit = pred.setB.picks.some(function (r) { return r.number === n; });
+      evaluated++;
+      if (aHit) setAHits++;
+      if (bHit) setBHits++;
+      last = { number: n, setAHit: aHit, setBHit: bHit };
+    }
+    return {
+      window: windowSize,
+      evaluated: evaluated,
+      setAHits: setAHits,
+      setBHits: setBHits,
+      last: last
     };
   }
 
@@ -228,6 +294,9 @@
     isOdd: isOdd,
     blendedProbabilities: blendedProbabilities,
     predict: predict,
+    freshRotation: freshRotation,
+    hitTracker: hitTracker,
+    FRESH_WINDOW: FRESH_WINDOW,
     stats: stats,
     parseBulk: parseBulk,
     newTail: newTail,

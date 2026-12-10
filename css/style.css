@@ -218,3 +218,17 @@ table.freq td:first-child, table.freq th:first-child { text-align: left; }
 .run-hint { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
 .btn-big { min-height: 60px; font-size: 18px; margin-top: 18px; }
 .color-row.top-color { border: 2px solid var(--yellow); background: rgba(255,210,31,.12); }
+
+/* v7: Set A / Set B + hit tracker */
+.set-title { font-size: 19px; font-weight: 900; margin: 20px 0 10px; color: #fff; }
+.hit-banner { background: rgba(255,210,31,.12); border: 1px solid var(--yellow);
+  border-radius: 12px; padding: 12px 14px; font-size: 16px; font-weight: 700;
+  margin-bottom: 6px; text-align: center; }
+.hit-yes { color: var(--good); }
+.hit-no { color: var(--muted); }
+.set-honest { font-size: 14px; color: var(--muted); line-height: 1.55;
+  text-align: center; margin: 14px 4px 4px; }
+.hit-record { background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px; font-size: 16px; line-height: 1.6; }
+.hit-record b { color: var(--yellow); }
+.hit-note { font-size: 13px; color: var(--muted); }

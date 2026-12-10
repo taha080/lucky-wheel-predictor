@@ -32,8 +32,14 @@ The Advanced multipliers are essentially exactly fair under this curve
 
 ## Features
 
-- **Senior picks** — after 10 logged spins, 7 recommended numbers with honest
-  percentages, a backup pick, and combined coverage.
+- **Senior picks, two sets** — after 10 logged spins: **Set A — Best chance**
+  (top 7 numbers, backup pick, combined coverage) and **Set B — Fresh
+  rotation** (next-best 7 numbers outside Set A, weighted toward numbers not
+  seen in the last ~20 results). Set B is variety only — its coverage is
+  honestly lower, and rotating numbers does not change the odds.
+- **Hit tracker** — after each result, Step 2 shows whether the previous
+  Set A / Set B hit it; Stats keeps a walk-forward record ("Set A hit X of
+  last 30"), each past result checked against the sets shown before it.
 - **Advanced colour ranking** — each colour's probability, multiplier and
   expected return.
 - **Basic lean** — Small/Big and Odd/Even percentages.
@@ -82,6 +88,9 @@ Open `index.html` in a browser, or serve the folder with any static server.
 node scripts/test-wheel.js   # model tests
 node scripts/test-seed.js    # seeded-history tests
 node scripts/test-lock.js    # owner-lock tests
+node scripts/test-clarity.js # simple-labels / refresh tests
+node scripts/test-flow.js    # Step 1 empty-strip flow tests
+node scripts/test-sets.js    # Set A / Set B + hit tracker tests
 ```
 
 ## Cloud setup (one time)
