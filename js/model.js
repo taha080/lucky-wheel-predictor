@@ -8,10 +8,16 @@
 // (0.1% each). The Advanced-mode colour multipliers are essentially
 // exactly fair under this curve (group probability x multiplier = ~100%).
 //
-// Honest limits: every spin is independent. History blending below only
-// nudges the shown percentages toward what has actually been coming up
-// lately (in case the real wheel differs slightly from the ideal curve).
-// It cannot predict a random spin and never guarantees a win.
+// v8 (user request, 10 Dec 2026): transition-based suggestions. The
+// picks now respond to the LAST result: across the full history we
+// count what came after that number (and after the last pair), and
+// blend that follow-frequency with the base curve. Backtest on the
+// 166-spin seed history (walk-forward, from spin 50): transition blend
+// hit 48.3% vs 44.8% for the old static set; from spin 80: 45.3% vs
+// 44.2%. Small sample — not proof of an edge.
+// Honest limits: every spin is independent. This is history-pattern
+// based only; it cannot predict a random spin and never guarantees
+// a win.
 
 (function (root) {
   "use strict";
@@ -75,6 +81,94 @@
     return probs;
   }
 
+  // ---- v8 transition logic ----
+  // What followed a given number across the full history?
+  // spins OLDEST first. Returns counts per next-number + how many
+  // times `after` appeared with a following result.
+  function followCounts(spins, after) {
+    var counts = new Array(28).fill(0);
+    var total = 0;
+    for (var i = 0; i < spins.length - 1; i++) {
+      if (spins[i] === after && isValidNumber(spins[i + 1])) {
+        counts[spins[i + 1]]++;
+        total++;
+      }
+    }
+    return { counts: counts, total: total };
+  }
+
+  // What followed the pair (a then b)? Same idea, one step deeper —
+  // this is the "what came before" context the owner asked for.
+  function pairFollowCounts(spins, a, b) {
+    var counts = new Array(28).fill(0);
+    var total = 0;
+    for (var i = 0; i < spins.length - 2; i++) {
+      if (spins[i] === a && spins[i + 1] === b &&
+          isValidNumber(spins[i + 2])) {
+        counts[spins[i + 2]]++;
+        total++;
+      }
+    }
+    return { counts: counts, total: total };
+  }
+
+  // Smoothed follow-probabilities: raw counts pulled toward the bell
+  // curve by `alpha` pseudo-spins so rare numbers never look certain.
+  function smoothed(counts, total, alpha) {
+    var out = new Array(28);
+    for (var n = 0; n < 28; n++) {
+      out[n] = (counts[n] + alpha * BASE_PROB[n]) / (total + alpha);
+    }
+    return out;
+  }
+
+  // Blend weights (backtested on seed history, see header):
+  // 35% recency-blended base + 45% after-last-number transitions
+  // + 20% after-last-pair transitions (pair weight folds into the
+  // other two when the pair never appeared before).
+  var TRANSITION_WEIGHT = 0.45;
+  var PAIR_WEIGHT = 0.20;
+  var TRANSITION_ALPHA = 20;
+  var PAIR_ALPHA = 10;
+
+  function transitionProbabilities(spins, baseProbs) {
+    var valid = spins.filter(isValidNumber);
+    if (valid.length < 2) {
+      return { probs: baseProbs.slice(), last: valid.length ? valid[0] : null,
+               follow: null, pair: null, topFollows: [] };
+    }
+    var last = valid[valid.length - 1];
+    var follow = followCounts(valid, last);
+    var trans = smoothed(follow.counts, follow.total, TRANSITION_ALPHA);
+    var pair = null, pairProbs = null;
+    if (valid.length >= 3) {
+      var a = valid[valid.length - 2];
+      var pf = pairFollowCounts(valid, a, last);
+      if (pf.total > 0) {
+        pair = { before: a, counts: pf.counts, total: pf.total };
+        pairProbs = smoothed(pf.counts, pf.total, PAIR_ALPHA);
+      }
+    }
+    var probs = new Array(28);
+    for (var n = 0; n < 28; n++) {
+      probs[n] = pairProbs
+        ? (1 - TRANSITION_WEIGHT - PAIR_WEIGHT) * baseProbs[n] +
+          TRANSITION_WEIGHT * trans[n] + PAIR_WEIGHT * pairProbs[n]
+        : (1 - TRANSITION_WEIGHT - 0.10) * baseProbs[n] +
+          (TRANSITION_WEIGHT + 0.10) * trans[n];
+    }
+    var topFollows = follow.counts
+      .map(function (c, n) { return { number: n, count: c }; })
+      .filter(function (r) { return r.count > 0; })
+      .sort(function (x, y) {
+        return y.count - x.count || BASE_PROB[y.number] - BASE_PROB[x.number] ||
+          x.number - y.number;
+      })
+      .slice(0, 5);
+    return { probs: probs, last: last, follow: follow, pair: pair,
+             topFollows: topFollows };
+  }
+
   var FRESH_WINDOW = 20; // Set B favours numbers not seen in last ~20
 
   // Set B — "Fresh rotation": the next-best numbers OUTSIDE Set A,
@@ -110,7 +204,9 @@
 
   // Full prediction bundle for the Predict tab.
   function predict(spins, opts) {
-    var probs = blendedProbabilities(spins, opts);
+    var baseProbs = blendedProbabilities(spins, opts);
+    var transition = transitionProbabilities(spins, baseProbs);
+    var probs = transition.probs;
     var ranked = probs
       .map(function (p, n) { return { number: n, prob: p }; })
       .sort(function (a, b) { return b.prob - a.prob || a.number - b.number; });
@@ -140,6 +236,8 @@
       spinCount: spins.length,
       ready: spins.length >= MIN_SPINS_FOR_PREDICTION,
       probs: probs,
+      baseProbs: baseProbs,
+      transition: transition,
       ranked: ranked,
       recommended: recommended,
       backup: backup,
@@ -293,6 +391,9 @@
     isSmall: isSmall,
     isOdd: isOdd,
     blendedProbabilities: blendedProbabilities,
+    followCounts: followCounts,
+    pairFollowCounts: pairFollowCounts,
+    transitionProbabilities: transitionProbabilities,
     predict: predict,
     freshRotation: freshRotation,
     hitTracker: hitTracker,

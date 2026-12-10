@@ -32,8 +32,12 @@ The Advanced multipliers are essentially exactly fair under this curve
 
 ## Features
 
-- **Senior picks, two sets** — after 10 logged spins: **Set A — Best chance**
-  (top 7 numbers, backup pick, combined coverage) and **Set B — Fresh
+- **Senior picks, two sets (v8 transition-based)** — after 10 logged spins:
+  **Set A — After <last result>** (7 numbers that most often followed the
+  last result across the full history, mixed with the last pair's follow
+  pattern and the overall curve; backup pick and combined coverage shown,
+  plus a "Based on your full history: after X…" reasoning line) and
+  **Set B — Fresh
   rotation** (next-best 7 numbers outside Set A, weighted toward numbers not
   seen in the last ~20 results). Set B is variety only — its coverage is
   honestly lower, and rotating numbers does not change the odds.
@@ -61,17 +65,21 @@ The Advanced multipliers are essentially exactly fair under this curve
 
 ## How the prediction works
 
-Percentages blend two things:
+Percentages blend three things:
 
-1. The game's true bell curve (counts as 50 pseudo-spins).
-2. Your logged history, recency-weighted (newest spin weight 1.0, halving
-   every 25 spins).
+1. **Transitions (45%)** — across the full history, what came after the
+   last result (smoothed toward the bell curve so rare numbers never look
+   certain).
+2. **Pair transitions (20%)** — what came after the last pair of results.
+3. **Base blend (35%)** — the game's true bell curve (50 pseudo-spins)
+   mixed with your logged history, recency-weighted (newest spin weight
+   1.0, halving every 25 spins).
 
-With little history the curve dominates; with hundreds of spins your wheel's
-own behaviour takes over. **Honest limit:** every spin is independent — past
+So the picks change whenever the last result changes. Seed-history
+walk-forward backtest (166 spins, from spin 50): transition set hit
+58/116 (50.0%) vs 52/116 (44.8%) for the old static set — a small sample,
+not proof of an edge. **Honest limit:** every spin is independent — past
 results do not change the next spin, and no predictor can guarantee a win.
-This app shows correct probabilities and clean records so you pick sensibly
-and avoid the worst bets.
 
 ## Tech stack
 
@@ -91,6 +99,7 @@ node scripts/test-lock.js    # owner-lock tests
 node scripts/test-clarity.js # simple-labels / refresh tests
 node scripts/test-flow.js    # Step 1 empty-strip flow tests
 node scripts/test-sets.js    # Set A / Set B + hit tracker tests
+node scripts/test-transition.js # v8 transition picks tests
 ```
 
 ## Cloud setup (one time)

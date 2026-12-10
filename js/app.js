@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v7";
+  var APP_VERSION = "v8";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -361,7 +361,25 @@
         body.appendChild(cov);
       }
 
-      renderSet("Set A — Best chance", pred.setA.picks, pred.setA.coverage, true);
+      // v8: show WHY these numbers — what followed the last result
+      // across the full saved history.
+      var tr = pred.transition;
+      if (tr && tr.last != null && tr.topFollows.length) {
+        var based = document.createElement("div");
+        based.className = "based-on";
+        var followText = tr.topFollows.map(function (r) {
+          return "<b>" + r.number + "</b> came " + r.count +
+            (r.count === 1 ? " time" : " times");
+        }).join(", ");
+        based.innerHTML = "Based on your full history: after <b>" +
+          tr.last + "</b> (" + tr.follow.total + " times in " +
+          spins.length + " results), " + followText +
+          ". Numbers below follow that pattern. History-pattern " +
+          "based — no guarantee.";
+        body.appendChild(based);
+      }
+
+      renderSet("Set A — After " + (pred.transition.last != null ? pred.transition.last : "last result"), pred.setA.picks, pred.setA.coverage, true);
 
       var backup = document.createElement("div");
       backup.className = "backup-row";
@@ -373,16 +391,20 @@
 
       var honest = document.createElement("p");
       honest.className = "set-honest";
-      honest.textContent = "Set A has the highest chance. Set B is only " +
-        "for variety — same game, lower chance.";
+      honest.textContent = "Set A follows what came after your last " +
+        "result in history. Set B is only for variety — same game, " +
+        "lower chance. No set can guarantee a win.";
       body.appendChild(honest);
     }
 
     var how = $("howBody");
     if (how) {
       how.innerHTML = "<p>Your numbers come from " + spins.length +
-        " saved results. New results count more than old ones. " +
-        "Add every result and the numbers keep updating.</p>";
+        " saved results. The app checks your full history: every " +
+        "time your last number came, what came after it — and after " +
+        "the last pair — then mixes that with the numbers that come " +
+        "most often overall. Change the last result and the picks " +
+        "change with it.</p>";
     }
 
     // Advanced colours

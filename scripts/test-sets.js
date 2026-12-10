@@ -1,4 +1,4 @@
-// Set A / Set B + hit tracker checks (v7). Run: node scripts/test-sets.js
+// Set A / Set B + hit tracker checks (v8 transition picks). Run: node scripts/test-sets.js
 // User complaint: "90% same numbers". Set A stays the honest best-chance
 // set; Set B is a fresh rotation (variety only, lower chance). The hit
 // tracker is walk-forward: no look-ahead.
@@ -75,10 +75,10 @@ check("long window evaluates all", long.evaluated === 156);
 check("set A leads over long window", long.setAHits > long.setBHits);
 
 // --- UI labels + honest line ---
-check("set A label", app.includes("Set A — Best chance"));
+check("set A label", app.includes("Set A — After "));
 check("set B label", app.includes("Set B — Fresh rotation"));
 check("honest line", app.includes(
-  "Set A has the highest chance. Set B is only"));
+  "Set A follows what came after your last "));
 check("hit banner", app.includes("Last result") && app.includes("Set A:"));
 check("stats record", app.includes("Set A / Set B record") &&
   app.includes("of last"));
