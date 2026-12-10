@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Lucky Wheel">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
 <title>Lucky Wheel Predictor</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -31,6 +31,16 @@
     <h2>Private app</h2>
     <p class="help-text">Owner access only. Sign in with the owner account
     to use the predictor.</p>
+    <!-- Static sign-in form: visible even if JS/CDN fails to load. -->
+    <div id="lockForm">
+      <div class="field"><label for="lockEmail">Email</label>
+      <input id="lockEmail" type="email" autocomplete="email"
+        placeholder="Owner email"></div>
+      <div class="field"><label for="lockPass">Password</label>
+      <input id="lockPass" type="password" autocomplete="current-password"
+        placeholder="Password"></div>
+      <button id="lockSignInBtn" class="btn btn-yellow btn-wide btn-big">Sign in</button>
+    </div>
     <div id="lockedBody"></div>
   </section>
 
@@ -118,9 +128,9 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 
-<script src="js/config.js"></script>
-<script src="js/model.js"></script>
-<script src="js/seed.js"></script>
-<script src="js/app.js"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/model.js?v=5"></script>
+<script src="js/seed.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

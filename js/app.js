@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v4";
+  var APP_VERSION = "v5";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -684,9 +684,13 @@
 
     var body = $("lockedBody");
     body.innerHTML = "";
+    // The sign-in form is static HTML — always visible when signed out,
+    // even if the Supabase library has not loaded yet.
+    var form = $("lockForm");
+    if (form) form.classList.toggle("hidden", !!currentUser);
     if (!sb) {
-      body.innerHTML = "<p class='help-text'>Connecting… owner verification " +
-        "needs an internet connection.</p>";
+      body.innerHTML = "<p class='help-text'>Connecting… if sign-in does " +
+        "not work, check your internet and refresh.</p>";
       return;
     }
     if (currentUser && !ownerChecked) {
@@ -711,23 +715,30 @@
       body.appendChild(out);
       return;
     }
-    body.innerHTML =
-      "<div class='field'><label>Email</label>" +
-      "<input id='lockEmail' type='email' autocomplete='email'></div>" +
-      "<div class='field'><label>Password</label>" +
-      "<input id='lockPass' type='password' autocomplete='current-password'></div>";
-    var signIn = document.createElement("button");
-    signIn.className = "btn btn-yellow btn-wide";
-    signIn.textContent = "Owner sign in";
-    signIn.addEventListener("click", async function () {
-      signIn.disabled = true;
+    // Signed out: static form above handles sign-in.
+  }
+
+  function wireLockForm() {
+    var btn = $("lockSignInBtn");
+    if (!btn) return;
+    async function doSignIn() {
+      if (!sb) {
+        toast("Still connecting. Check internet, then tap Sign in again.", true);
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Signing in…";
       var res = await sb.auth.signInWithPassword({
         email: $("lockEmail").value.trim(), password: $("lockPass").value
       });
-      signIn.disabled = false;
+      btn.disabled = false;
+      btn.textContent = "Sign in";
       if (res.error) toast(res.error.message, true);
+    }
+    btn.addEventListener("click", doSignIn);
+    $("lockPass").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") doSignIn();
     });
-    body.appendChild(signIn);
   }
 
   function renderAll() {
@@ -824,6 +835,7 @@
 
   // ---------- init ----------
   $("appVersion").textContent = APP_VERSION;
+  wireLockForm();
   buildGrid();
   renderAll(); // locked until the owner is verified
 
@@ -845,6 +857,18 @@
   }
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache optional */ });
+    // Force an update check on every open so a stale cached shell
+    // (e.g. stuck on v1) is replaced, then reload once when the new
+    // worker takes control.
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloadedForUpdate = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!hadController || reloadedForUpdate) return;
+      reloadedForUpdate = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      if (reg) reg.update().catch(function () {});
+    }).catch(function () { /* offline cache optional */ });
   }
 })();
