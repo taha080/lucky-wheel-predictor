@@ -8,6 +8,8 @@
 // (0.1% each). The Advanced-mode colour multipliers are essentially
 // exactly fair under this curve (group probability x multiplier = ~100%).
 //
+// v9 (10 Dec 2026): lift-ranked transition picks — v8's raw-count
+// blend pinned the same centre numbers every bet in real use.
 // v8 (user request, 10 Dec 2026): transition-based suggestions. The
 // picks now respond to the LAST result: across the full history we
 // count what came after that number (and after the last pair), and
@@ -112,6 +114,23 @@
     return { counts: counts, total: total };
   }
 
+  // What followed an exact sequence (e.g. the last 3 numbers)?
+  function sequenceFollowCounts(spins, seq) {
+    var counts = new Array(28).fill(0);
+    var total = 0;
+    for (var i = 0; i + seq.length < spins.length; i++) {
+      var ok = true;
+      for (var j = 0; j < seq.length; j++) {
+        if (spins[i + j] !== seq[j]) { ok = false; break; }
+      }
+      if (ok && isValidNumber(spins[i + seq.length])) {
+        counts[spins[i + seq.length]]++;
+        total++;
+      }
+    }
+    return { counts: counts, total: total };
+  }
+
   // Smoothed follow-probabilities: raw counts pulled toward the bell
   // curve by `alpha` pseudo-spins so rare numbers never look certain.
   function smoothed(counts, total, alpha) {
@@ -131,21 +150,28 @@
   var TRANSITION_ALPHA = 20;
   var PAIR_ALPHA = 10;
 
-  function transitionProbabilities(spins, baseProbs) {
+  function transitionProbabilities(spins, baseProbs, contextTail) {
     var valid = spins.filter(isValidNumber);
     if (valid.length < 2) {
       return { probs: baseProbs.slice(), last: valid.length ? valid[0] : null,
                follow: null, pair: null, topFollows: [] };
     }
-    var last = valid[valid.length - 1];
+    // v9: the results the user just tapped in Step 1 are the true
+    // "last results" context, even if saved history's tail differs
+    // (e.g. Reader import order). Follow counts still come from the
+    // FULL saved history.
+    var ctx = (contextTail || []).filter(isValidNumber);
+    var last = ctx.length ? ctx[ctx.length - 1] : valid[valid.length - 1];
     var follow = followCounts(valid, last);
     var trans = smoothed(follow.counts, follow.total, TRANSITION_ALPHA);
     var pair = null, pairProbs = null;
     if (valid.length >= 3) {
-      var a = valid[valid.length - 2];
+      var a = ctx.length >= 2 ? ctx[ctx.length - 2]
+        : ctx.length === 1 ? valid[valid.length - 1]
+        : valid[valid.length - 2];
       var pf = pairFollowCounts(valid, a, last);
+      pair = { before: a, counts: pf.counts, total: pf.total };
       if (pf.total > 0) {
-        pair = { before: a, counts: pf.counts, total: pf.total };
         pairProbs = smoothed(pf.counts, pf.total, PAIR_ALPHA);
       }
     }
@@ -158,15 +184,37 @@
           (TRANSITION_WEIGHT + 0.10) * trans[n];
     }
     var topFollows = follow.counts
-      .map(function (c, n) { return { number: n, count: c }; })
+      .map(function (c, n) {
+        var rate = follow.total ? c / follow.total : 0;
+        return { number: n, count: c, lift: rate / BASE_PROB[n] };
+      })
       .filter(function (r) { return r.count > 0; })
       .sort(function (x, y) {
-        return y.count - x.count || BASE_PROB[y.number] - BASE_PROB[x.number] ||
-          x.number - y.number;
+        return y.lift - x.lift || y.count - x.count || x.number - y.number;
       })
       .slice(0, 5);
+    // v9 owner spec: exact last-3 sequence, its pairs, then single.
+    var tail = ctx.length >= 3 ? ctx.slice(-3)
+      : valid.concat(ctx).slice(-3);
+    var triple = tail.length === 3
+      ? { seq: tail, counts: sequenceFollowCounts(valid, tail).counts,
+          total: sequenceFollowCounts(valid, tail).total }
+      : null;
+    var pairAB = tail.length === 3
+      ? { seq: tail.slice(0, 2),
+          counts: sequenceFollowCounts(valid, tail.slice(0, 2)).counts,
+          total: sequenceFollowCounts(valid, tail.slice(0, 2)).total }
+      : null;
+    function followers(f) {
+      if (!f) return [];
+      return f.counts.map(function (c, n) { return { number: n, count: c }; })
+        .filter(function (r) { return r.count > 0; })
+        .sort(function (x, y) { return y.count - x.count || x.number - y.number; });
+    }
     return { probs: probs, last: last, follow: follow, pair: pair,
-             topFollows: topFollows };
+             topFollows: topFollows, last3: tail, triple: triple,
+             pairAB: pairAB, tripleFollowers: followers(triple),
+             pairFollowers: followers(pair), pairABFollowers: followers(pairAB) };
   }
 
   var FRESH_WINDOW = 20; // Set B favours numbers not seen in last ~20
@@ -202,14 +250,79 @@
     };
   }
 
+  // v9 lift ranking (user complaint 10 Dec: v8 gave the same centre
+  // numbers every bet). Raw follow counts always favour centre
+  // numbers, so picks are ranked by LIFT: how often a number followed
+  // the last result vs how often it comes overall, smoothed and
+  // capped so rare numbers cannot hijack the set. The bell curve
+  // keeps only a 0.6-power voice — enough to stay sane, too weak to
+  // pin the picks. score = base^0.6 * followLift^0.5 * pairLift^0.25.
+  // Distinct Set A across last numbers 0-27: 20/28 on the 166 seed,
+  // 28/28 on a simulated 1,766 history (v8: 17 and 21, and in real
+  // use the centre set barely moved). Walk-forward hit rate is
+  // LOWER than static centre picks (seed 48% vs 53% from spin 50;
+  // simulated 1,766: ~47% vs ~51%) — variation is what the owner
+  // asked for; it is not an edge and the app copy says so.
+  var LIFT_BASE_POWER = 0.6;
+  var LIFT_FOLLOW_POWER = 0.5;
+  var LIFT_PAIR_POWER = 0.25;
+  var LIFT_PAIR_AB_POWER = 0.1;
+  var LIFT_TRIPLE_POWER = 0.6;
+  var LIFT_TRIPLE_ALPHA = 2;
+  var LIFT_TRIPLE_CAP = 6;
+  var LIFT_ALPHA = 20;
+  var LIFT_PAIR_ALPHA = 5;
+  var LIFT_CAP = 4;
+
+  function liftScore(n, follow, pair, pairAB, triple) {
+    var score = Math.pow(BASE_PROB[n], LIFT_BASE_POWER);
+    var lift = 1, pairLift = 1;
+    if (follow && follow.total > 0) {
+      var rate = (follow.counts[n] + LIFT_ALPHA * BASE_PROB[n]) /
+                 (follow.total + LIFT_ALPHA);
+      lift = Math.min(rate / BASE_PROB[n], LIFT_CAP);
+      score *= Math.pow(lift, LIFT_FOLLOW_POWER);
+    }
+    if (pair && pair.total > 0) {
+      var prate = (pair.counts[n] + LIFT_PAIR_ALPHA * BASE_PROB[n]) /
+                  (pair.total + LIFT_PAIR_ALPHA);
+      pairLift = Math.min(prate / BASE_PROB[n], LIFT_CAP);
+      score *= Math.pow(pairLift, LIFT_PAIR_POWER);
+    }
+    if (pairAB && pairAB.total > 0) {
+      var abRate = (pairAB.counts[n] + LIFT_PAIR_ALPHA * BASE_PROB[n]) /
+                   (pairAB.total + LIFT_PAIR_ALPHA);
+      score *= Math.pow(Math.min(abRate / BASE_PROB[n], LIFT_CAP),
+                        LIFT_PAIR_AB_POWER);
+    }
+    if (triple && triple.total > 0) {
+      var tRate = (triple.counts[n] + LIFT_TRIPLE_ALPHA * BASE_PROB[n]) /
+                  (triple.total + LIFT_TRIPLE_ALPHA);
+      score *= Math.pow(Math.min(tRate / BASE_PROB[n], LIFT_TRIPLE_CAP),
+                        LIFT_TRIPLE_POWER);
+    }
+    return { score: score, lift: lift, pairLift: pairLift };
+  }
+
   // Full prediction bundle for the Predict tab.
+  // opts.contextTail: results just tapped in Step 1 (oldest first);
+  // their last number/pair drive the transition context.
   function predict(spins, opts) {
+    opts = opts || {};
     var baseProbs = blendedProbabilities(spins, opts);
-    var transition = transitionProbabilities(spins, baseProbs);
+    var transition = transitionProbabilities(spins, baseProbs,
+                                             opts.contextTail);
     var probs = transition.probs;
     var ranked = probs
-      .map(function (p, n) { return { number: n, prob: p }; })
-      .sort(function (a, b) { return b.prob - a.prob || a.number - b.number; });
+      .map(function (p, n) {
+        var ls = liftScore(n, transition.follow, transition.pair,
+                           transition.pairAB, transition.triple);
+        return { number: n, prob: p, score: ls.score, lift: ls.lift,
+                 pairLift: ls.pairLift,
+                 followCount: transition.follow
+                   ? transition.follow.counts[n] : 0 };
+      })
+      .sort(function (a, b) { return b.score - a.score || a.number - b.number; });
 
     var recommended = ranked.slice(0, RECOMMENDED_COUNT);
     var backup = ranked[RECOMMENDED_COUNT];
@@ -393,7 +506,9 @@
     blendedProbabilities: blendedProbabilities,
     followCounts: followCounts,
     pairFollowCounts: pairFollowCounts,
+    sequenceFollowCounts: sequenceFollowCounts,
     transitionProbabilities: transitionProbabilities,
+    liftScore: liftScore,
     predict: predict,
     freshRotation: freshRotation,
     hitTracker: hitTracker,

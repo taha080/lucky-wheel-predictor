@@ -19,16 +19,16 @@ check("no saved prefill in strip", !app.includes("saved.slice(-15)"));
 check("no big total in step 1", !app.includes('"Total results: <b>" + total'));
 check("added-now count", app.includes('"Added now: <b>" + added'));
 check("empty strip message", app.includes("Nothing added yet."));
-check("hint wording", html.includes("Tap the last results in order. The last tap"));
+check("hint wording", html.includes("Tap the last 3 numbers that came, in order."));
 check("start fresh button", html.includes("Start fresh"));
 check("start fresh empties strip",
   /\$\("clearTapBtn"\)\.addEventListener\("click", function \(\) \{\s*pendingResults = \[\];/.test(app));
 check("undo tap kept", app.includes("pendingResults.pop()"));
 
-// --- RUN needs 10 taps this session ---
-check("run gated on taps", app.includes("added < M.MIN_SPINS_FOR_PREDICTION"));
+// --- RUN needs last 3 numbers this session (owner spec) ---
+check("run gated on taps", app.includes("added < MIN_TAPS"));
 check("runPredict gated on taps",
-  app.includes("pendingResults.length < M.MIN_SPINS_FOR_PREDICTION"));
+  app.includes("pendingResults.length < MIN_TAPS") && app.includes("var MIN_TAPS = 3"));
 check("min spins is 10", M.MIN_SPINS_FOR_PREDICTION === 10);
 
 // --- overlap dedup (model.newTail) ---

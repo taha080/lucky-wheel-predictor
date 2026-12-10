@@ -64,8 +64,8 @@ check("ready at 10+ spins", pred.ready === true);
 check("7 recommended numbers", pred.recommended.length === 7);
 check("backup exists and differs", pred.backup &&
   !pred.recommended.some(r => r.number === pred.backup.number));
-check("recommended sorted desc", pred.recommended.every((r, i, a) =>
-  i === 0 || a[i - 1].prob >= r.prob));
+check("recommended sorted by lift score desc", pred.recommended.every((r, i, a) =>
+  i === 0 || a[i - 1].score >= r.score));
 check("coverage = sum of recommended", approx(pred.coverage,
   pred.recommended.reduce((s, r) => s + r.prob, 0)));
 check("coverage sane (30-70%)", pred.coverage > 0.3 && pred.coverage < 0.7);

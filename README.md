@@ -32,11 +32,12 @@ The Advanced multipliers are essentially exactly fair under this curve
 
 ## Features
 
-- **Senior picks, two sets (v8 transition-based)** — after 10 logged spins:
-  **Set A — After <last result>** (7 numbers that most often followed the
-  last result across the full history, mixed with the last pair's follow
-  pattern and the overall curve; backup pick and combined coverage shown,
-  plus a "Based on your full history: after X…" reasoning line) and
+- **Senior picks, two sets (v9 last-3 history search)** — tap the last 3 numbers:
+  **Set A — After <last result>** (full history searched for the exact
+  last-3 sequence, its pairs, and the last number alone; ranked by lift —
+  how often each number followed vs how often it comes overall — so picks
+  genuinely change with the last 3; backup pick, coverage, and a plain-words
+  reasoning line shown) and
   **Set B — Fresh
   rotation** (next-best 7 numbers outside Set A, weighted toward numbers not
   seen in the last ~20 results). Set B is variety only — its coverage is
@@ -99,7 +100,7 @@ node scripts/test-lock.js    # owner-lock tests
 node scripts/test-clarity.js # simple-labels / refresh tests
 node scripts/test-flow.js    # Step 1 empty-strip flow tests
 node scripts/test-sets.js    # Set A / Set B + hit tracker tests
-node scripts/test-transition.js # v8 transition picks tests
+node scripts/test-transition.js # v9 last-3 lift picks tests
 ```
 
 ## Cloud setup (one time)

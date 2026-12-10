@@ -18,7 +18,8 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v8";
+  var APP_VERSION = "v9";
+  var MIN_TAPS = 3; // owner spec: last 3 numbers are enough to RUN
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -244,7 +245,8 @@
   function currentPickNumbers() {
     var pred = M.predict(spinNumbers(), {
       halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
-      priorStrength: CONFIG.PRIOR_STRENGTH || 50
+      priorStrength: CONFIG.PRIOR_STRENGTH || 50,
+      contextTail: pendingResults
     });
     return pred.ready ? pred.recommended.map(function (r) { return r.number; }) : [];
   }
@@ -282,7 +284,8 @@
     var spins = spinNumbers();
     var pred = M.predict(spins, {
       halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
-      priorStrength: CONFIG.PRIOR_STRENGTH || 50
+      priorStrength: CONFIG.PRIOR_STRENGTH || 50,
+      contextTail: pendingResults
     });
 
     var body = $("predictBody");
@@ -361,21 +364,43 @@
         body.appendChild(cov);
       }
 
-      // v8: show WHY these numbers — what followed the last result
-      // across the full saved history.
+      // v9 owner spec reasoning: exact last-3, its pairs, then single.
       var tr = pred.transition;
-      if (tr && tr.last != null && tr.topFollows.length) {
+      if (tr && tr.last3 && tr.last3.length === 3) {
         var based = document.createElement("div");
         based.className = "based-on";
-        var followText = tr.topFollows.map(function (r) {
-          return "<b>" + r.number + "</b> came " + r.count +
-            (r.count === 1 ? " time" : " times");
-        }).join(", ");
-        based.innerHTML = "Based on your full history: after <b>" +
-          tr.last + "</b> (" + tr.follow.total + " times in " +
-          spins.length + " results), " + followText +
-          ". Numbers below follow that pattern. History-pattern " +
-          "based — no guarantee.";
+        function cameList(list) {
+          return list.slice(0, 4).map(function (r) {
+            return "<b>" + r.number + "</b>" +
+              (r.count > 1 ? " (" + r.count + " times)" : "");
+          }).join(", ");
+        }
+        var parts = [];
+        if (tr.triple && tr.triple.total > 0) {
+          parts.push("These 3 numbers (<b>" + tr.last3.join(", ") +
+            "</b>) came together " + tr.triple.total +
+            (tr.triple.total === 1 ? " time" : " times") +
+            " before — after them came " + cameList(tr.tripleFollowers) + ".");
+        } else {
+          parts.push("These exact 3 numbers (<b>" + tr.last3.join(", ") +
+            "</b>) never came together in your history, so the pairs " +
+            "and last number decide.");
+        }
+        if (tr.pair && tr.pair.total > 0) {
+          parts.push("After <b>" + tr.last3[1] + ", " + tr.last3[2] +
+            "</b> together (" + tr.pair.total + " times), came " +
+            cameList(tr.pairFollowers) + ".");
+        }
+        if (tr.topFollows.length) {
+          var top = tr.topFollows.slice().sort(function (x, y) {
+            return y.count - x.count;
+          })[0];
+          parts.push("After <b>" + tr.last + "</b> alone, <b>" +
+            top.number + "</b> came most often (" + top.count +
+            " times).");
+        }
+        based.innerHTML = parts.join(" ") +
+          " History-pattern based — no guarantee.";
         body.appendChild(based);
       }
 
@@ -402,9 +427,9 @@
       how.innerHTML = "<p>Your numbers come from " + spins.length +
         " saved results. The app checks your full history: every " +
         "time your last number came, what came after it — and after " +
-        "the last pair — then mixes that with the numbers that come " +
-        "most often overall. Change the last result and the picks " +
-        "change with it.</p>";
+        "the last pair. Numbers that followed more often than usual " +
+        "rank highest, so the picks change with your last result. " +
+        "Changing numbers does not guarantee a win.</p>";
     }
 
     // Advanced colours
@@ -467,7 +492,7 @@
     strip.innerHTML = "";
     if (!pendingResults.length) {
       strip.innerHTML = "<span class='strip-empty'>Nothing added yet. " +
-        "Tap the last results below, in order.</span>";
+        "Tap the last 3 numbers that came, in order.</span>";
     }
     pendingResults.forEach(function (n, i) {
       var chip = document.createElement("span");
@@ -479,17 +504,17 @@
     });
     var added = pendingResults.length;
     $("stripCount").innerHTML = "Added now: <b>" + added + "</b>" +
-      (added < M.MIN_SPINS_FOR_PREDICTION
-        ? "<br>Add " + (M.MIN_SPINS_FOR_PREDICTION - added) + " more to use RUN."
+      (added < MIN_TAPS
+        ? "<br>Add " + (MIN_TAPS - added) + " more to use RUN."
         : "");
     var runBtn = $("runBtn");
     if (runBtn) {
-      runBtn.disabled = added < M.MIN_SPINS_FOR_PREDICTION || saveInFlight;
+      runBtn.disabled = added < MIN_TAPS || saveInFlight;
       runBtn.textContent = "RUN";
     }
-    $("runHint").textContent = added < M.MIN_SPINS_FOR_PREDICTION
-      ? "Add at least " + M.MIN_SPINS_FOR_PREDICTION + " results, then tap RUN."
-      : "Tap RUN. New results will save and numbers will update.";
+    $("runHint").textContent = added < MIN_TAPS
+      ? "Tap the last " + MIN_TAPS + " numbers that came, then tap RUN."
+      : "Tap RUN. Picks come from your full history. You can tap more results to save them too.";
     $("undoTapBtn").disabled = !pendingResults.length;
     $("clearTapBtn").disabled = !pendingResults.length;
   }
@@ -501,8 +526,8 @@
   }
 
   async function runPredict() {
-    if (pendingResults.length < M.MIN_SPINS_FOR_PREDICTION) {
-      toast("Add at least " + M.MIN_SPINS_FOR_PREDICTION + " results first.", true);
+    if (pendingResults.length < MIN_TAPS) {
+      toast("Tap the last " + MIN_TAPS + " numbers first.", true);
       return;
     }
     // The tapped sequence usually starts with results already saved at

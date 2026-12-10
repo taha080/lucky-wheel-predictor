@@ -11,7 +11,7 @@ const css = fs.readFileSync(path.join(root, "css/style.css"), "utf8");
 let pass = 0, fail = 0;
 function check(name, cond) { cond ? pass++ : (fail++, console.log("FAIL:", name)); }
 
-check("step1 heading", html.includes("Add last results"));
+check("step1 heading", html.includes("Add last 3 numbers"));
 check("step2 heading", html.includes("Your numbers"));
 check("refresh hint", html.includes("Add each result to refresh picks."));
 check("tap grid on home", html.includes('id="quickAddGrid"'));

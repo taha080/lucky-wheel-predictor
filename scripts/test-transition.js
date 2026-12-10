@@ -1,4 +1,4 @@
-// v8 transition-based picks. Run: node scripts/test-transition.js
+// v9 lift-ranked transition picks. Run: node scripts/test-transition.js
 // User complaint: same 7 numbers every bet. Picks must now respond to
 // the last result: what followed it across the full history.
 "use strict";
@@ -41,7 +41,7 @@ for (let L = 0; L < 28; L++) {
   const s = seed.slice(); s[s.length - 1] = L;
   sets.add(nums(M.predict(s).setA.picks).sort((a, b) => a - b).join(","));
 }
-check("many distinct sets across last numbers", sets.size >= 12);
+check("many distinct sets across last numbers (v9 lift)", sets.size >= 18);
 const s10 = seed.slice(); s10[s10.length - 1] = 10;
 check("last=10 changes picks vs last=16",
   JSON.stringify(nums(M.predict(s10).setA.picks)) !==
@@ -62,12 +62,34 @@ for (let i = 50; i < seed.length; i++) {
 }
 console.log("seed walk-forward from 50: transition", transHits + "/" + evals,
   "static", staticHits + "/" + evals);
-check("transition >= static on seed backtest", transHits >= staticHits);
+// Honest: lift picks trade hit rate for variation (owner requirement).
+// They must stay in a sane band, not collapse.
+check("lift picks sane band on seed backtest", transHits >= staticHits - 10);
 
 // app shows the reasoning line + honest label
-check("based-on line in app", app.includes("Based on your full history: after"));
+check("based-on line in app", app.includes("came together") && app.includes("came most often"));
 check("no-guarantee label", app.includes("no guarantee"));
-check("version v8 in app", app.includes('APP_VERSION = "v8"'));
+check("version v9 in app", app.includes('APP_VERSION = "v9"'));
+// exact last-3 sequence search
+const tf = M.sequenceFollowCounts([9,10,16,17,9,10,16,11,9,10,12], [9,10,16]);
+check("triple follow counts", tf.total === 2 && tf.counts[17] === 1 && tf.counts[11] === 1);
+const tp = M.predict(seed, { contextTail: [9, 10, 16] });
+check("transition exposes last3/triple/pairs",
+  tp.transition.last3.join() === "9,10,16" && tp.transition.triple &&
+  tp.transition.pairAB && tp.transition.pair);
+// contextTail: tapped last results drive the picks even when the
+// saved tail is different
+const ctxA = nums(M.predict(seed, { contextTail: [9, 10] }).setA.picks);
+const ctxB = nums(M.predict(seed, { contextTail: [9, 4] }).setA.picks);
+check("contextTail changes picks", JSON.stringify(ctxA) !== JSON.stringify(ctxB));
+check("contextTail last honoured",
+  M.predict(seed, { contextTail: [9, 10] }).transition.last === 10);
+// examples must differ meaningfully (overlap <= 5 of 7)
+function overlap(a, b) { return a.filter(n => b.includes(n)).length; }
+const ex = [10, 16, 4].map(L => nums(M.predict(seed.concat([L])).setA.picks));
+check("last 10/16/4 examples differ meaningfully",
+  overlap(ex[0], ex[1]) <= 5 && overlap(ex[0], ex[2]) <= 5 &&
+  overlap(ex[1], ex[2]) <= 5);
 
 console.log(`test-transition: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
