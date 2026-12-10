@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Lucky Wheel">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
 <title>Lucky Wheel Predictor</title>
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -49,15 +49,15 @@
     <section id="tab-home" class="tab active">
       <div class="step-card" id="step1Card">
         <h2 class="step-title"><span class="step-badge">STEP 1</span> Add last results</h2>
-        <p class="help-text">Tap the numbers in order. The last result you
-        tap is the newest one.</p>
-        <div class="strip-label">Your last results</div>
+        <p class="help-text">Tap the last results in order. The last tap
+        is the newest.</p>
+        <div class="strip-label">Results you added</div>
         <div id="resultStrip" class="result-strip"></div>
         <div id="stripCount" class="strip-count"></div>
         <div id="quickAddGrid" class="quick-grid"></div>
         <div class="row-btns strip-btns">
           <button id="undoTapBtn" class="btn btn-ghost">Undo tap</button>
-          <button id="clearTapBtn" class="btn btn-ghost">Clear taps</button>
+          <button id="clearTapBtn" class="btn btn-ghost">Start fresh</button>
         </div>
         <button id="runBtn" class="btn btn-run">RUN</button>
         <p class="run-hint" id="runHint"></p>
@@ -128,9 +128,9 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 
-<script src="js/config.js?v=5"></script>
-<script src="js/model.js?v=5"></script>
-<script src="js/seed.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/model.js?v=6"></script>
+<script src="js/seed.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>

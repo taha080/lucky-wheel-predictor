@@ -180,6 +180,27 @@
     };
   }
 
+  // Overlap dedup for Step 1 taps. The user taps the last results in
+  // order (oldest first); the start of that sequence is usually already
+  // saved at the tail of history. Return only the truly new tail, so
+  // re-adding last results never duplicates them.
+  // saved/tapped: arrays of numbers, OLDEST first.
+  // A match shorter than MIN_OVERLAP is treated as coincidence (a fresh
+  // sequence can easily start with the same 1-2 numbers history ended
+  // with), so those taps are kept as genuinely new results.
+  var MIN_OVERLAP = 3;
+  function newTail(saved, tapped) {
+    var maxK = Math.min(saved.length, tapped.length);
+    for (var k = maxK; k >= MIN_OVERLAP; k--) {
+      var match = true;
+      for (var i = 0; i < k; i++) {
+        if (saved[saved.length - k + i] !== tapped[i]) { match = false; break; }
+      }
+      if (match) return tapped.slice(k);
+    }
+    return tapped.slice();
+  }
+
   // Parse bulk-import text: numbers separated by spaces, commas or lines.
   // Order is preserved as pasted (oldest first). Invalid tokens reported.
   function parseBulk(text) {
@@ -208,7 +229,9 @@
     blendedProbabilities: blendedProbabilities,
     predict: predict,
     stats: stats,
-    parseBulk: parseBulk
+    parseBulk: parseBulk,
+    newTail: newTail,
+    MIN_OVERLAP: MIN_OVERLAP
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

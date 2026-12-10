@@ -17,7 +17,7 @@ check("refresh hint", html.includes("Add each result to refresh picks."));
 check("tap grid on home", html.includes('id="quickAddGrid"'));
 check("big RUN button", html.includes('id="runBtn"') && html.includes(">RUN<"));
 check("result strip", html.includes('id="resultStrip"'));
-check("undo and clear taps", html.includes("Undo tap") && html.includes("Clear taps"));
+check("undo and start fresh", html.includes("Undo tap") && html.includes("Start fresh"));
 check("add next result loop", html.includes("Add next result"));
 check("no old log tab", !html.includes("tab-log"));
 check("nav home label", html.includes(">Home<"));

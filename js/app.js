@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v5";
+  var APP_VERSION = "v6";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -403,25 +403,17 @@
     bb.appendChild(note);
   }
 
-  // Step 1 strip: most recent saved results + newly tapped (pending).
+  // Step 1 strip: ONLY the results tapped in this session. It starts
+  // empty on every page load/refresh — saved history is never prefilled
+  // here (user rule, v6). Saved total lives in the History tab.
   function renderStrip() {
-    var saved = spinNumbers();
-    var recent = saved.slice(-15);
     var strip = $("resultStrip");
     if (!strip) return;
     strip.innerHTML = "";
-    if (!recent.length && !pendingResults.length) {
-      strip.innerHTML = "<span class='strip-empty'>No results yet. " +
-        "Tap numbers below, oldest first.</span>";
+    if (!pendingResults.length) {
+      strip.innerHTML = "<span class='strip-empty'>Nothing added yet. " +
+        "Tap the last results below, in order.</span>";
     }
-    recent.forEach(function (n, i) {
-      var chip = document.createElement("span");
-      chip.className = "chip strip-chip" +
-        (i === recent.length - 1 && !pendingResults.length ? " latest" : "");
-      chip.textContent = n;
-      chip.style.background = M.NUMBER_COLOR[n].hex;
-      strip.appendChild(chip);
-    });
     pendingResults.forEach(function (n, i) {
       var chip = document.createElement("span");
       chip.className = "chip strip-chip pending" +
@@ -430,24 +422,19 @@
       chip.style.background = M.NUMBER_COLOR[n].hex;
       strip.appendChild(chip);
     });
-    var total = saved.length + pendingResults.length;
-    $("stripCount").innerHTML = "Total results: <b>" + total + "</b>" +
-      (pendingResults.length
-        ? " · <b>" + pendingResults.length + " new</b> tapped — tap RUN to save"
-        : "") +
-      (total < M.MIN_SPINS_FOR_PREDICTION
-        ? "<br>Add " + (M.MIN_SPINS_FOR_PREDICTION - total) + " more to use RUN."
+    var added = pendingResults.length;
+    $("stripCount").innerHTML = "Added now: <b>" + added + "</b>" +
+      (added < M.MIN_SPINS_FOR_PREDICTION
+        ? "<br>Add " + (M.MIN_SPINS_FOR_PREDICTION - added) + " more to use RUN."
         : "");
     var runBtn = $("runBtn");
     if (runBtn) {
-      runBtn.disabled = total < M.MIN_SPINS_FOR_PREDICTION || saveInFlight;
-      runBtn.textContent = pendingResults.length ? "RUN" : "RUN";
+      runBtn.disabled = added < M.MIN_SPINS_FOR_PREDICTION || saveInFlight;
+      runBtn.textContent = "RUN";
     }
-    $("runHint").textContent = total < M.MIN_SPINS_FOR_PREDICTION
-      ? "You need at least " + M.MIN_SPINS_FOR_PREDICTION + " results."
-      : pendingResults.length
-        ? "Tap RUN. Your new results will save and numbers will update."
-        : "Tap RUN to see your numbers.";
+    $("runHint").textContent = added < M.MIN_SPINS_FOR_PREDICTION
+      ? "Add at least " + M.MIN_SPINS_FOR_PREDICTION + " results, then tap RUN."
+      : "Tap RUN. New results will save and numbers will update.";
     $("undoTapBtn").disabled = !pendingResults.length;
     $("clearTapBtn").disabled = !pendingResults.length;
   }
@@ -459,21 +446,24 @@
   }
 
   async function runPredict() {
-    var total = spinNumbers().length + pendingResults.length;
-    if (total < M.MIN_SPINS_FOR_PREDICTION) {
+    if (pendingResults.length < M.MIN_SPINS_FOR_PREDICTION) {
       toast("Add at least " + M.MIN_SPINS_FOR_PREDICTION + " results first.", true);
       return;
     }
-    if (pendingResults.length) {
-      var toSave = pendingResults.slice();
+    // The tapped sequence usually starts with results already saved at
+    // the tail of history — append only the truly new tail (no dupes).
+    // Taps stay in the strip after RUN so "Add next result" is one more
+    // tap + RUN; "Start fresh" empties the strip.
+    var toSave = M.newTail(spinNumbers(), pendingResults);
+    if (toSave.length) {
       var ok = await saveNumbers(toSave);
       if (!ok) { renderStrip(); return; }
-      pendingResults = [];
       toast(toSave.length === 1
         ? "Result " + toSave[0] + " saved. Picks updated."
-        : toSave.length + " results saved. Picks updated.");
+        : toSave.length + " new results saved. Picks updated.");
     } else {
       justUpdated = false;
+      toast("Those results are already saved. Picks are up to date.");
     }
     resultShown = true;
     renderAll();
@@ -679,7 +669,9 @@
      "accountBody", "resultStrip", "stripCount"].forEach(function (id) {
        var el = $(id); if (el) el.innerHTML = "";
      });
-    pendingResults = []; resultShown = false; justUpdated = false;
+    // Taps stay in memory (DOM above is cleared, so nothing shows
+    // behind the lock) — an auth token refresh must not wipe Step 1.
+    resultShown = false; justUpdated = false;
     $("historyCount").textContent = "";
 
     var body = $("lockedBody");
