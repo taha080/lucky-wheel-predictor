@@ -2,8 +2,9 @@
 // 166 past results dictated by the owner on 10 Dec 2026 (latest first
 // when dictated, in two batches; stored here OLDEST first, the order
 // the app uses). These are marked source:"seed" everywhere so they can
-// always be distinguished from live-logged spins. Seeded once on first
-// run; re-import is available on the Log Spin tab.
+// always be distinguished from live-logged spins. Seeded once, only
+// after the owner signs in (the app is owner-locked); re-import is
+// available on the Log Spin tab.
 (function (root) {
   "use strict";
   var SEED_SPINS = [

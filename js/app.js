@@ -1,4 +1,12 @@
 // Lucky Wheel Predictor — app logic.
+// OWNER LOCK: prediction, stats, history and log-spin are visible only
+// to the signed-in owner (ADMIN_EMAILS in js/config.js, or
+// profiles.is_admin = true — same pattern as Lucky Race Predictor).
+// Everyone else sees a locked screen with sign-in only: no picks, no
+// history, no seeded data. There is no demo/local mode without the
+// owner sign-in. Note: this is a static site in a public repo, so the
+// JS files themselves are viewable; the lock protects use of the app
+// and the owner's cloud data (RLS), not the source code.
 // Storage rules (lessons from Lucky Race Predictor lrp-v25):
 //  - Duplicate-tap guard: a save in flight blocks further taps.
 //  - Cloud failure is shown honestly; a spin is never reported saved
@@ -10,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1";
+  var APP_VERSION = "v2";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -21,16 +29,37 @@
   var tableMissing = false;
   var cloudSpins = [];      // [{id, number, created_at}] oldest first
   var localSpins = loadLocal(); // [{number, created_at, source}] oldest first
-  // First run: seed the owner's dictated history (166 spins, marked
-  // source "seed") so prediction works immediately.
-  if (!localStorage.getItem("lwp_seed_applied_v1")) {
-    if (localSpins.length === 0 && window.WheelSeed) {
-      localSpins = window.WheelSeed.SEED_SPINS.map(function (n) {
-        return { number: n, created_at: null, source: "seed" };
-      });
-      saveLocal();
-    }
-    try { localStorage.setItem("lwp_seed_applied_v1", "1"); } catch (e) {}
+  var isOwner = false;      // signed-in user verified as the owner
+  var ownerChecked = false; // owner check finished for current session
+
+  // Owner check — same pattern as Lucky Race Predictor checkAdmin():
+  // config ADMIN_EMAILS, or profiles.is_admin = true in the database.
+  async function checkOwner() {
+    isOwner = false;
+    if (!currentUser) { ownerChecked = true; return; }
+    if ((CONFIG.ADMIN_EMAILS || []).indexOf(currentUser.email) !== -1) isOwner = true;
+    try {
+      var res = await sb.from("profiles").select("is_admin")
+        .eq("id", currentUser.id).maybeSingle();
+      if (res && res.data && res.data.is_admin) isOwner = true;
+    } catch (e) { /* profiles may be unreachable — config list still works */ }
+    ownerChecked = true;
+  }
+
+  // Seed the owner's dictated history (166 spins, source "seed") once,
+  // ONLY after owner sign-in and only when the owner has no spins yet
+  // (cloud + device). Non-owners never trigger or see the seed.
+  function applyOwnerSeed() {
+    if (!isOwner || !window.WheelSeed) return;
+    if (allSpins().length > 0) return;
+    try {
+      if (localStorage.getItem("lwp_seed_applied_v2")) return;
+      localStorage.setItem("lwp_seed_applied_v2", "1");
+    } catch (e) { /* storage blocked — seed in memory only */ }
+    localSpins = window.WheelSeed.SEED_SPINS.map(function (n) {
+      return { number: n, created_at: null, source: "seed" };
+    });
+    saveLocal();
   }
   var saveInFlight = false;
   var lastSaveAt = 0;
@@ -144,6 +173,7 @@
 
   // ---------- saving ----------
   async function saveNumbers(numbers, source) {
+    if (!isOwner) { toast("Private app — owner sign-in required.", true); return false; }
     if (saveInFlight) { toast("Saving… please wait."); return false; }
     if (!numbers.length) return false;
     saveInFlight = true;
@@ -185,6 +215,7 @@
   }
 
   async function deleteSpin(spin) {
+    if (!isOwner) { toast("Private app — owner sign-in required.", true); return; }
     if (spin.local || !spin.id) {
       var idx = localSpins.findIndex(function (s) {
         return s.number === spin.number && s.created_at === spin.created_at;
@@ -213,10 +244,6 @@
     if (sb && currentUser && tableMissing) {
       b.textContent = "Cloud table not set up yet — spins are saving on this device. " +
         "Run sql/wheel-spins.sql in Supabase, then sync from the Account tab.";
-      b.className = "demo-banner";
-    } else if (!currentUser) {
-      b.textContent = "Device mode — spins save on this phone. Sign in (Account tab) " +
-        "to keep them in the cloud permanently.";
       b.className = "demo-banner";
     } else {
       b.className = "demo-banner hidden";
@@ -496,8 +523,8 @@
   function renderAccount() {
     var body = $("accountBody");
     body.innerHTML = "";
-    if (!sb) {
-      body.innerHTML = "<p class='help-text'>Cloud is not configured; spins save on this device.</p>";
+    if (!sb || !currentUser) {
+      body.innerHTML = "<p class='help-text'>Owner sign-in required.</p>";
       return;
     }
     if (currentUser) {
@@ -532,41 +559,80 @@
       out.addEventListener("click", async function () {
         await sb.auth.signOut();
         currentUser = null; cloudSpins = []; cloudReady = false;
+        isOwner = false; ownerChecked = true;
         renderAll();
       });
       body.appendChild(out);
       return;
     }
 
+    body.innerHTML = "<p class='help-text'>Owner sign-in required.</p>";
+  }
+
+  // Locked screen for everyone who is not the verified owner.
+  function renderGate() {
+    $("lockedScreen").classList.remove("hidden");
+    $("appMain").classList.add("hidden");
+    $("bottomNav").classList.add("hidden");
+    $("modeBanner").className = "demo-banner hidden";
+    // Clear any owner content so nothing lingers behind the lock.
+    ["predictBody", "colorBody", "basicBody", "statsBody", "historyBody",
+     "accountBody", "lastSpin"].forEach(function (id) { $(id).innerHTML = ""; });
+    $("historyCount").textContent = "";
+
+    var body = $("lockedBody");
+    body.innerHTML = "";
+    if (!sb) {
+      body.innerHTML = "<p class='help-text'>Connecting… owner verification " +
+        "needs an internet connection.</p>";
+      return;
+    }
+    if (currentUser && !ownerChecked) {
+      body.innerHTML = "<p class='help-text'>Verifying owner access…</p>";
+      return;
+    }
+    if (currentUser && !isOwner) {
+      var msg = document.createElement("p");
+      msg.className = "help-text";
+      msg.textContent = "Signed in as " + currentUser.email +
+        ", which is not the owner account. This app is private.";
+      body.appendChild(msg);
+      var out = document.createElement("button");
+      out.className = "btn btn-ghost btn-wide";
+      out.textContent = "Sign out";
+      out.addEventListener("click", async function () {
+        await sb.auth.signOut();
+        currentUser = null; cloudSpins = []; cloudReady = false;
+        isOwner = false; ownerChecked = true;
+        renderAll();
+      });
+      body.appendChild(out);
+      return;
+    }
     body.innerHTML =
-      "<p class='help-text'>Sign in with the same account as Lucky Race Predictor " +
-      "to keep wheel spins in the cloud permanently. New here? Create an account.</p>" +
-      "<div class='field'><label>Email</label><input id='authEmail' type='email' autocomplete='email'></div>" +
-      "<div class='field'><label>Password</label><input id='authPass' type='password' autocomplete='current-password'></div>";
+      "<div class='field'><label>Email</label>" +
+      "<input id='lockEmail' type='email' autocomplete='email'></div>" +
+      "<div class='field'><label>Password</label>" +
+      "<input id='lockPass' type='password' autocomplete='current-password'></div>";
     var signIn = document.createElement("button");
     signIn.className = "btn btn-yellow btn-wide";
-    signIn.textContent = "Sign in";
+    signIn.textContent = "Owner sign in";
     signIn.addEventListener("click", async function () {
+      signIn.disabled = true;
       var res = await sb.auth.signInWithPassword({
-        email: $("authEmail").value.trim(), password: $("authPass").value
+        email: $("lockEmail").value.trim(), password: $("lockPass").value
       });
+      signIn.disabled = false;
       if (res.error) toast(res.error.message, true);
-    });
-    var signUp = document.createElement("button");
-    signUp.className = "btn btn-ghost btn-wide";
-    signUp.textContent = "Create account";
-    signUp.addEventListener("click", async function () {
-      var res = await sb.auth.signUp({
-        email: $("authEmail").value.trim(), password: $("authPass").value
-      });
-      if (res.error) toast(res.error.message, true);
-      else toast("Account created — check your email to confirm, then sign in.");
     });
     body.appendChild(signIn);
-    body.appendChild(signUp);
   }
 
   function renderAll() {
+    if (!isOwner) { renderGate(); return; }
+    $("lockedScreen").classList.add("hidden");
+    $("appMain").classList.remove("hidden");
+    $("bottomNav").classList.remove("hidden");
     renderBanner();
     renderPredict();
     renderLog();
@@ -605,6 +671,7 @@
   });
 
   $("undoBtn").addEventListener("click", function () {
+    if (!isOwner) return;
     var spins = allSpins();
     if (!spins.length) { toast("Nothing to undo."); return; }
     deleteSpin(spins[spins.length - 1]);
@@ -612,6 +679,7 @@
   });
 
   $("exportBtn").addEventListener("click", function () {
+    if (!isOwner) return;
     var spins = allSpins();
     if (!spins.length) { toast("Nothing to export yet."); return; }
     var lines = ["number,color,size,odd_even,created_at,storage"];
@@ -646,14 +714,21 @@
   // ---------- init ----------
   $("appVersion").textContent = APP_VERSION;
   buildGrid();
-  renderAll();
+  renderAll(); // locked until the owner is verified
 
   if (window.supabase && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
     sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
     sb.auth.onAuthStateChange(async function (_event, session) {
       currentUser = session ? session.user : null;
       cloudSpins = []; cloudReady = false;
-      if (currentUser) await loadCloudSpins();
+      isOwner = false; ownerChecked = false;
+      renderAll(); // locked screen while the owner check runs
+      if (!currentUser) { ownerChecked = true; renderAll(); return; }
+      await checkOwner();
+      if (isOwner) {
+        await loadCloudSpins();
+        applyOwnerSeed();
+      }
       renderAll();
     });
   }

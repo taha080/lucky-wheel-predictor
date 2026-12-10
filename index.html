@@ -24,7 +24,17 @@
     <div id="modeBanner" class="demo-banner hidden"></div>
   </header>
 
-  <main>
+  <!-- Owner lock: everything below stays hidden until the signed-in
+       owner is verified. Non-owners only ever see this screen. -->
+  <section id="lockedScreen" class="locked-screen">
+    <div class="lock-icon" aria-hidden="true">&#128274;</div>
+    <h2>Private app</h2>
+    <p class="help-text">Owner access only. Sign in with the owner account
+    to use the predictor.</p>
+    <div id="lockedBody"></div>
+  </section>
+
+  <main id="appMain" class="hidden">
     <!-- ============ PREDICT ============ -->
     <section id="tab-predict" class="tab active">
       <h2 class="section-title">Senior picks <span class="hint-note">(next spin)</span></h2>
@@ -85,7 +95,7 @@
     </section>
   </main>
 
-  <nav class="bottom-nav">
+  <nav id="bottomNav" class="bottom-nav hidden">
     <button data-tab="predict" class="nav-btn active">Predict</button>
     <button data-tab="log" class="nav-btn">Log Spin</button>
     <button data-tab="stats" class="nav-btn">Stats</button>

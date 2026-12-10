@@ -147,3 +147,12 @@ table.freq td:first-child, table.freq th:first-child { text-align: left; }
   padding: 12px 16px; font-size: 14px; font-weight: 700; z-index: 30; max-width: 92vw;
   text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .toast.error { border-color: var(--bad); }
+
+/* Owner lock screen */
+.locked-screen { max-width: 400px; margin: 40px auto 0; padding: 28px 22px;
+  text-align: center; background: var(--card); border: 1px solid var(--line);
+  border-radius: 18px; }
+.locked-screen h2 { font-size: 24px; font-weight: 900; margin: 10px 0 6px; }
+.locked-screen .help-text { text-align: center; }
+.locked-screen .field { text-align: left; margin-top: 14px; }
+.lock-icon { font-size: 44px; line-height: 1; }

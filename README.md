@@ -3,7 +3,15 @@
 Smart picks for Chamet's **Lucky 28** (Lucky Wheel) game — Senior, Advanced
 and Basic modes — from your own saved spin history.
 
-**Live demo:** https://taha080.github.io/lucky-wheel-predictor/
+**Live:** https://taha080.github.io/lucky-wheel-predictor/
+
+> **Private app — owner access only.** The live link opens a locked screen;
+> prediction, stats, history and log-spin are visible only after the owner
+> signs in (same Supabase account as Lucky Race Predictor). There is no
+> public/demo mode. Note: the repo is public so GitHub Pages can host it,
+> which means the source code itself is viewable — the lock protects use
+> of the app and the owner's cloud data (row level security), not the code.
+> True code secrecy would need a private repo with different hosting.
 
 ## The game
 
@@ -31,17 +39,18 @@ The Advanced multipliers are essentially exactly fair under this curve
 - **Basic lean** — Small/Big and Odd/Even percentages.
 - **One-tap logging** — colour-coded 0–27 grid, duplicate-tap guard, honest
   cloud-save errors (never a fake "saved").
-- **Seeded history** — ships with 166 past results (dictated 10 Dec 2026),
-  clearly marked `seed`, so predictions work immediately. One-tap re-import
-  on the Log Spin tab.
+- **Seeded history** — 166 past results (dictated 10 Dec 2026), clearly
+  marked `seed`, applied once after the owner signs in so predictions work
+  immediately. One-tap re-import on the Log Spin tab.
 - **Bulk import** — paste past results (oldest first) to add history fast.
 - **Stats** — frequency vs bell-curve expectation, hot/cold, gap since last
   seen, Small/Big and Odd/Even streaks, last-50 strip.
 - **History** — full list, CSV export, undo/delete your own spins.
-- **Cloud sync** — Supabase accounts (same login as Lucky Race Predictor);
-  spins are permanent and private per user (row level security). Works fully
-  on-device before sign-in or before the cloud table exists, with one-tap
-  sync afterwards.
+- **Owner lock + cloud sync** — only the owner account (config
+  `ADMIN_EMAILS` or `profiles.is_admin`) can open the app; everyone else
+  sees a locked sign-in screen. Spins sync to Supabase and are permanent
+  and private per user (row level security). If the cloud table does not
+  exist yet, the owner's spins save on-device with one-tap sync afterwards.
 - **PWA** — installable, offline app shell.
 
 ## How the prediction works
@@ -72,6 +81,7 @@ Open `index.html` in a browser, or serve the folder with any static server.
 ```bash
 node scripts/test-wheel.js   # model tests
 node scripts/test-seed.js    # seeded-history tests
+node scripts/test-lock.js    # owner-lock tests
 ```
 
 ## Cloud setup (one time)
