@@ -478,6 +478,28 @@
     return tapped.slice();
   }
 
+  // Session save plan for the Step 1 sliding flow (v10). The user taps
+  // the last 3 numbers, RUNs, then taps ONLY the 1 new number per bet;
+  // the tapped sequence keeps growing until page refresh.
+  // state.savedThrough: how many tapped numbers are already saved.
+  // state.overlapCheck: true at session start / after Start fresh /
+  // after history edits — the first RUN dedups against saved history
+  // via newTail. Later RUNs save only taps past savedThrough, so
+  // re-running without a new tap saves nothing and each new tap is
+  // saved exactly once, even if Undo/Start-fresh happened in between
+  // (Undo only removes unsaved taps — enforced in app.js).
+  function sessionPlan(saved, pending, state) {
+    state = state || {};
+    var base;
+    if (state.overlapCheck) {
+      base = pending.length - newTail(saved, pending).length;
+    } else {
+      base = Math.min(state.savedThrough || 0, pending.length);
+    }
+    return { toSave: pending.slice(base), base: base,
+             savedThroughAfter: pending.length };
+  }
+
   // Parse bulk-import text: numbers separated by spaces, commas or lines.
   // Order is preserved as pasted (oldest first). Invalid tokens reported.
   function parseBulk(text) {
@@ -516,6 +538,7 @@
     stats: stats,
     parseBulk: parseBulk,
     newTail: newTail,
+    sessionPlan: sessionPlan,
     MIN_OVERLAP: MIN_OVERLAP
   };
 

@@ -13,7 +13,7 @@ function check(name, cond) { cond ? pass++ : (fail++, console.log("FAIL:", name)
 
 check("step1 heading", html.includes("Add last 3 numbers"));
 check("step2 heading", html.includes("Your numbers"));
-check("refresh hint", html.includes("Add each result to refresh picks."));
+check("refresh hint", html.includes("tap only the 1 new number, RUN again"));
 check("tap grid on home", html.includes('id="quickAddGrid"'));
 check("big RUN button", html.includes('id="runBtn"') && html.includes(">RUN<"));
 check("result strip", html.includes('id="resultStrip"'));

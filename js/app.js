@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v9";
+  var APP_VERSION = "v10";
   var MIN_TAPS = 3; // owner spec: last 3 numbers are enough to RUN
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
@@ -67,7 +67,9 @@
   var picksBeforeSave = null; // numbers shown before the last save
   var changedPicks = [];      // picks that are new after the last save
   var justUpdated = false;    // show "Updated for next bet" banner
-  var pendingResults = [];    // tapped results, saved when RUN is pressed
+  var pendingResults = [];    // session sequence: last 3, then +1 per bet
+  var pendingSavedThrough = 0; // tapped numbers already saved to history
+  var overlapCheckNeeded = true; // first RUN dedups vs saved history
   var resultShown = false;    // Step 2 visible after RUN
 
   // ---------- helpers ----------
@@ -229,6 +231,7 @@
         return s.number === spin.number && s.created_at === spin.created_at;
       });
       if (idx >= 0) { localSpins.splice(idx, 1); saveLocal(); }
+      overlapCheckNeeded = true;
       renderAll();
       return;
     }
@@ -239,6 +242,7 @@
       return;
     }
     cloudSpins = cloudSpins.filter(function (s) { return s.id !== spin.id; });
+    overlapCheckNeeded = true;
     renderAll();
   }
 
@@ -494,19 +498,33 @@
       strip.innerHTML = "<span class='strip-empty'>Nothing added yet. " +
         "Tap the last 3 numbers that came, in order.</span>";
     }
-    pendingResults.forEach(function (n, i) {
+    // Long sessions: show only the latest chips; the full sequence
+    // stays in memory and the last 3 drive the prediction.
+    var SHOW = 12;
+    var startAt = Math.max(0, pendingResults.length - SHOW);
+    if (startAt > 0) {
+      var earlier = document.createElement("span");
+      earlier.className = "strip-earlier";
+      earlier.textContent = "+" + startAt + " earlier";
+      strip.appendChild(earlier);
+    }
+    pendingResults.slice(startAt).forEach(function (n, j) {
+      var i = startAt + j;
       var chip = document.createElement("span");
-      chip.className = "chip strip-chip pending" +
+      chip.className = "chip strip-chip" +
+        (i >= pendingSavedThrough ? " pending" : " saved") +
         (i === pendingResults.length - 1 ? " latest" : "");
       chip.textContent = n;
       chip.style.background = M.NUMBER_COLOR[n].hex;
       strip.appendChild(chip);
     });
     var added = pendingResults.length;
+    var unsaved = added - pendingSavedThrough;
     $("stripCount").innerHTML = "Added now: <b>" + added + "</b>" +
-      (added < MIN_TAPS
-        ? "<br>Add " + (MIN_TAPS - added) + " more to use RUN."
-        : "");
+      (added >= MIN_TAPS
+        ? "<br>Last 3 for prediction: <b>" +
+          pendingResults.slice(-3).join(", ") + "</b>"
+        : "<br>Add " + (MIN_TAPS - added) + " more to use RUN.");
     var runBtn = $("runBtn");
     if (runBtn) {
       runBtn.disabled = added < MIN_TAPS || saveInFlight;
@@ -514,8 +532,13 @@
     }
     $("runHint").textContent = added < MIN_TAPS
       ? "Tap the last " + MIN_TAPS + " numbers that came, then tap RUN."
-      : "Tap RUN. Picks come from your full history. You can tap more results to save them too.";
-    $("undoTapBtn").disabled = !pendingResults.length;
+      : resultShown && unsaved === 0
+        ? "Next bet: tap only the 1 new number above, then RUN again."
+        : resultShown
+          ? "Tap RUN for the next bet."
+          : "Tap RUN. Picks come from your full history.";
+    // Undo removes only unsaved taps; saved numbers stay in history.
+    $("undoTapBtn").disabled = unsaved <= 0;
     $("clearTapBtn").disabled = !pendingResults.length;
   }
 
@@ -530,21 +553,26 @@
       toast("Tap the last " + MIN_TAPS + " numbers first.", true);
       return;
     }
-    // The tapped sequence usually starts with results already saved at
-    // the tail of history — append only the truly new tail (no dupes).
-    // Taps stay in the strip after RUN so "Add next result" is one more
-    // tap + RUN; "Start fresh" empties the strip.
-    var toSave = M.newTail(spinNumbers(), pendingResults);
-    if (toSave.length) {
-      var ok = await saveNumbers(toSave);
+    // Sliding flow: first RUN dedups the tapped last-3 against saved
+    // history; after that each RUN saves only the taps added since
+    // the previous RUN (normally the 1 new number). Re-running with
+    // no new tap saves nothing. Taps stay in the strip all session.
+    var plan = M.sessionPlan(spinNumbers(), pendingResults, {
+      savedThrough: pendingSavedThrough,
+      overlapCheck: overlapCheckNeeded
+    });
+    if (plan.toSave.length) {
+      var ok = await saveNumbers(plan.toSave);
       if (!ok) { renderStrip(); return; }
-      toast(toSave.length === 1
-        ? "Result " + toSave[0] + " saved. Picks updated."
-        : toSave.length + " new results saved. Picks updated.");
+      toast(plan.toSave.length === 1
+        ? "Result " + plan.toSave[0] + " saved. Picks updated."
+        : plan.toSave.length + " new results saved. Picks updated.");
     } else {
       justUpdated = false;
       toast("Those results are already saved. Picks are up to date.");
     }
+    pendingSavedThrough = plan.savedThroughAfter;
+    overlapCheckNeeded = false;
     resultShown = true;
     renderAll();
     var section = $("resultSection");
@@ -776,7 +804,7 @@
      });
     // Taps stay in memory (DOM above is cleared, so nothing shows
     // behind the lock) — an auth token refresh must not wipe Step 1.
-    resultShown = false; justUpdated = false;
+    justUpdated = false; // resultShown/pending kept: token refresh must not wipe the session flow
     $("historyCount").textContent = "";
 
     var body = $("lockedBody");
@@ -858,18 +886,26 @@
 
   $("runBtn").addEventListener("click", runPredict);
   $("undoTapBtn").addEventListener("click", function () {
+    if (pendingResults.length <= pendingSavedThrough) {
+      toast("That number is already saved. Delete it from History if it was wrong.", true);
+      return;
+    }
     pendingResults.pop();
     renderStrip();
   });
   $("clearTapBtn").addEventListener("click", function () {
+    // Session strip only — saved history is never touched.
     pendingResults = [];
-    renderStrip();
+    pendingSavedThrough = 0;
+    overlapCheckNeeded = true;
+    resultShown = false;
+    renderAll();
   });
   $("addNextBtn").addEventListener("click", function () {
     showTab("home");
     var card = $("step1Card");
     if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
-    toast("Tap the next result, then RUN.");
+    toast("Tap only the 1 new number, then RUN.");
   });
 
   $("bulkBtn").addEventListener("click", async function () {
@@ -884,6 +920,7 @@
       $("bulkResult").textContent = "Added " + parsed.numbers.length + " results." +
         (parsed.invalid.length
           ? " These were not added: " + parsed.invalid.join(", ") + "." : "");
+      overlapCheckNeeded = true;
       resultShown = true; showTab("home");
       toast("History added. Picks updated.");
     }
@@ -926,7 +963,7 @@
       if (existing && !confirm("Your old history is already added (" + existing +
           " results). Add it again? It will double.")) return;
       var ok = await saveNumbers(window.WheelSeed.SEED_SPINS.slice(), "seed");
-      if (ok) { resultShown = true; showTab("home"); toast("Old history added. Picks updated."); }
+      if (ok) { overlapCheckNeeded = true; resultShown = true; showTab("home"); toast("Old history added. Picks updated."); }
     });
   }
 

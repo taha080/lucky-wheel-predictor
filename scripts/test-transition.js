@@ -69,7 +69,7 @@ check("lift picks sane band on seed backtest", transHits >= staticHits - 10);
 // app shows the reasoning line + honest label
 check("based-on line in app", app.includes("came together") && app.includes("came most often"));
 check("no-guarantee label", app.includes("no guarantee"));
-check("version v9 in app", app.includes('APP_VERSION = "v9"'));
+check("version v10 in app", app.includes('APP_VERSION = "v10"'));
 // exact last-3 sequence search
 const tf = M.sequenceFollowCounts([9,10,16,17,9,10,16,11,9,10,12], [9,10,16]);
 check("triple follow counts", tf.total === 2 && tf.counts[17] === 1 && tf.counts[11] === 1);

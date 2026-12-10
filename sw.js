@@ -1,14 +1,14 @@
 // Lucky Wheel Predictor service worker — network-first so updates
 // always win over cache; cache is only an offline fallback.
-var CACHE = "lwp-v9";
+var CACHE = "lwp-v10";
 var SHELL = [
   "./",
   "index.html",
-  "css/style.css?v=9",
-  "js/config.js?v=9",
-  "js/model.js?v=9",
-  "js/seed.js?v=9",
-  "js/app.js?v=9",
+  "css/style.css?v=10",
+  "js/config.js?v=10",
+  "js/model.js?v=10",
+  "js/seed.js?v=10",
+  "js/app.js?v=10",
   "manifest.json"
 ];
 

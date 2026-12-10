@@ -32,7 +32,7 @@ The Advanced multipliers are essentially exactly fair under this curve
 
 ## Features
 
-- **Senior picks, two sets (v9 last-3 history search)** — tap the last 3 numbers:
+- **Senior picks, two sets (v9 last-3 history search, v10 sliding flow)** — tap the last 3 numbers, RUN; after that each bet needs only 1 new tap + RUN (sequence grows in-session, refresh resets Step 1, saved history untouched):
   **Set A — After <last result>** (full history searched for the exact
   last-3 sequence, its pairs, and the last number alone; ranked by lift —
   how often each number followed vs how often it comes overall — so picks
@@ -98,7 +98,7 @@ node scripts/test-wheel.js   # model tests
 node scripts/test-seed.js    # seeded-history tests
 node scripts/test-lock.js    # owner-lock tests
 node scripts/test-clarity.js # simple-labels / refresh tests
-node scripts/test-flow.js    # Step 1 empty-strip flow tests
+node scripts/test-flow.js    # Step 1 sliding-flow (3, then +1 per bet) tests
 node scripts/test-sets.js    # Set A / Set B + hit tracker tests
 node scripts/test-transition.js # v9 last-3 lift picks tests
 ```

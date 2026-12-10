@@ -26,12 +26,12 @@ check("deleteSpin owner-guarded", /async function deleteSpin[\s\S]{0,120}if \(!i
 check("no sign-up path", !app.includes("signUp") && !html.includes("Create account"));
 check("no device/demo mode", !app.includes("Device mode"));
 check("gate clears owner content", app.includes('"predictBody", "colorBody", "basicBody", "statsBody", "historyBody"'));
-check("version v9", app.includes('APP_VERSION = "v9"') && sw.includes('"lwp-v9"'));
+check("version v10", app.includes('APP_VERSION = "v10"') && sw.includes('"lwp-v10"'));
 check("static sign-in form in HTML", html.includes('id="lockForm"') &&
   html.includes('id="lockEmail"') && html.includes('id="lockPass"') &&
   html.includes('id="lockSignInBtn"'));
 check("lock form wired", app.includes("wireLockForm") && app.includes("signInWithPassword"));
-check("versioned assets", html.includes("js/app.js?v=9") && html.includes("css/style.css?v=9"));
+check("versioned assets", html.includes("js/app.js?v=10") && html.includes("css/style.css?v=10"));
 check("sw network-first", sw.includes("Network-first") && sw.includes("skipWaiting") &&
   sw.includes("clients.claim"));
 console.log(pass + " pass / " + fail + " fail");

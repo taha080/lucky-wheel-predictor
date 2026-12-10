@@ -236,3 +236,6 @@ table.freq td:first-child, table.freq th:first-child { text-align: left; }
   border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.55;
   margin: 10px 0 4px; }
 .based-on b { color: var(--yellow); }
+
+.strip-chip.saved { opacity: .8; }
+.strip-earlier { color: var(--muted); font-size: 13px; font-weight: 700; }
