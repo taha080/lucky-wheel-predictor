@@ -35,48 +35,45 @@
   </section>
 
   <main id="appMain" class="hidden">
-    <!-- ============ PREDICT ============ -->
-    <section id="tab-predict" class="tab active">
-      <h2 class="section-title big-title">Next bet numbers</h2>
-      <p class="refresh-hint">Add each result to refresh picks.</p>
-      <div id="predictBody"></div>
+    <!-- ============ HOME: add results -> RUN -> numbers ============ -->
+    <section id="tab-home" class="tab active">
+      <div class="step-card" id="step1Card">
+        <h2 class="step-title"><span class="step-badge">STEP 1</span> Add last results</h2>
+        <p class="help-text">Tap the numbers in order. The last result you
+        tap is the newest one.</p>
+        <div class="strip-label">Your last results</div>
+        <div id="resultStrip" class="result-strip"></div>
+        <div id="stripCount" class="strip-count"></div>
+        <div id="quickAddGrid" class="quick-grid"></div>
+        <div class="row-btns strip-btns">
+          <button id="undoTapBtn" class="btn btn-ghost">Undo tap</button>
+          <button id="clearTapBtn" class="btn btn-ghost">Clear taps</button>
+        </div>
+        <button id="runBtn" class="btn btn-run">RUN</button>
+        <p class="run-hint" id="runHint"></p>
+      </div>
 
-      <h2 class="section-title">Add latest result</h2>
-      <p class="help-text">Tap the number that just came. Your picks will update.</p>
-      <div id="quickAddGrid" class="quick-grid"></div>
+      <div id="resultSection" class="hidden">
+        <h2 class="step-title"><span class="step-badge">STEP 2</span> Your numbers</h2>
+        <p class="refresh-hint">Add each result to refresh picks.</p>
+        <div id="predictBody"></div>
 
-      <h2 class="section-title">Best colours</h2>
-      <div id="colorBody"></div>
+        <h2 class="section-title">Best colour</h2>
+        <div id="colorBody"></div>
 
-      <h2 class="section-title">Small or Big?</h2>
-      <div id="basicBody"></div>
+        <h2 class="section-title">Small or Big?</h2>
+        <div id="basicBody"></div>
 
-      <details class="how-it-works">
-        <summary>How it works</summary>
-        <div id="howBody"></div>
-        <p>Every result is random. Past results do not change the next one,
-        and no app can guarantee a win. Middle numbers (13 and 14) come most
-        often. Numbers 0 and 27 come the least.</p>
-      </details>
-    </section>
+        <button id="addNextBtn" class="btn btn-yellow btn-wide btn-big">Add next result</button>
 
-    <!-- ============ LOG SPIN ============ -->
-    <section id="tab-log" class="tab">
-      <h2 class="section-title big-title">Tap the result number</h2>
-      <p class="help-text">Tap the number that just came. It saves, and your
-      next bet numbers update right away.</p>
-      <div id="lastSpin" class="last-spin"></div>
-      <div id="numberGrid" class="number-grid"></div>
-      <div class="legend" id="colorLegend"></div>
-
-      <h2 class="section-title">Add past history</h2>
-      <p class="help-text">Paste old results here, oldest first.
-      Example: <b>11 6 14 14 15 13 15 7 2 9 20 8</b></p>
-      <textarea id="bulkInput" class="bulk-input" rows="4"
-        placeholder="Paste old result numbers here"></textarea>
-      <button id="bulkBtn" class="btn btn-yellow btn-wide">Add history</button>
-      <button id="seedBtn" class="btn btn-ghost btn-wide">Add my old history</button>
-      <div id="bulkResult" class="help-text"></div>
+        <details class="how-it-works">
+          <summary>How it works</summary>
+          <div id="howBody"></div>
+          <p>Every result is random. Past results do not change the next one,
+          and no app can guarantee a win. Middle numbers (13 and 14) come most
+          often. Numbers 0 and 27 come the least.</p>
+        </details>
+      </div>
     </section>
 
     <!-- ============ STATS ============ -->
@@ -93,6 +90,15 @@
         <button id="undoBtn" class="btn btn-ghost">Undo last result</button>
       </div>
       <div id="historyBody"></div>
+
+      <h2 class="section-title">Add old history</h2>
+      <p class="help-text">Paste old results here, oldest first.
+      Example: <b>11 6 14 14 15 13 15 7 2 9 20 8</b></p>
+      <textarea id="bulkInput" class="bulk-input" rows="4"
+        placeholder="Paste old result numbers here"></textarea>
+      <button id="bulkBtn" class="btn btn-yellow btn-wide">Add history</button>
+      <button id="seedBtn" class="btn btn-ghost btn-wide">Add my old history</button>
+      <div id="bulkResult" class="help-text"></div>
     </section>
 
     <!-- ============ ACCOUNT ============ -->
@@ -103,8 +109,7 @@
   </main>
 
   <nav id="bottomNav" class="bottom-nav hidden">
-    <button data-tab="predict" class="nav-btn active">Numbers</button>
-    <button data-tab="log" class="nav-btn">Add Result</button>
+    <button data-tab="home" class="nav-btn active">Home</button>
     <button data-tab="stats" class="nav-btn">Stats</button>
     <button data-tab="history" class="nav-btn">History</button>
     <button data-tab="account" class="nav-btn">Account</button>

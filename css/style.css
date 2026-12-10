@@ -189,3 +189,32 @@ table.freq td:first-child, table.freq th:first-child { text-align: left; }
 .color-name { font-size: 17px; }
 .color-pct { font-size: 20px; }
 .lean-bar { height: 52px; font-size: 16px; }
+
+/* v4 home flow: Step 1 add results -> RUN -> Step 2 numbers */
+.step-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  padding: 16px 14px 18px; margin-top: 14px; }
+.step-title { font-size: 22px; font-weight: 900; margin: 18px 0 10px; display: flex;
+  align-items: center; gap: 10px; }
+.step-card .step-title { margin-top: 0; }
+.step-badge { background: var(--yellow); color: #3a2a00; font-size: 12px; font-weight: 900;
+  border-radius: 8px; padding: 4px 8px; letter-spacing: .5px; flex: none; }
+.strip-label { font-size: 13px; font-weight: 800; color: var(--muted); margin: 12px 0 8px;
+  text-transform: uppercase; letter-spacing: 1px; }
+.result-strip { display: flex; flex-wrap: wrap; gap: 7px; min-height: 44px; align-items: center;
+  background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.strip-chip { min-width: 40px; height: 40px; font-size: 17px; border-radius: 50%; }
+.strip-chip.latest { outline: 3px solid #fff; outline-offset: 1px; }
+.strip-chip.pending { outline: 3px solid var(--good); outline-offset: 1px; }
+.strip-empty { color: var(--muted); font-size: 14px; }
+.strip-count { font-size: 14px; color: var(--muted); margin: 10px 0 12px; line-height: 1.5; }
+.strip-count b { color: var(--yellow); }
+.strip-btns { margin-top: 12px; }
+.btn-run { width: 100%; margin-top: 14px; min-height: 72px; font-size: 30px; font-weight: 900;
+  letter-spacing: 4px; border-radius: 16px; color: #062b16;
+  background: linear-gradient(180deg, #4be38a, #1fae57);
+  box-shadow: 0 6px 0 #0d6e35, 0 10px 24px rgba(0,0,0,.4); }
+.btn-run:active { transform: translateY(3px); box-shadow: 0 3px 0 #0d6e35; }
+.btn-run:disabled { opacity: .45; box-shadow: none; }
+.run-hint { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
+.btn-big { min-height: 60px; font-size: 18px; margin-top: 18px; }
+.color-row.top-color { border: 2px solid var(--yellow); background: rgba(255,210,31,.12); }

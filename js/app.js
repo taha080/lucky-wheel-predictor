@@ -18,7 +18,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "v3";
+  var APP_VERSION = "v4";
   var CONFIG = window.LWP_CONFIG || {};
   var M = window.WheelModel;
   var LOCAL_KEY = "lwp_local_spins_v1";
@@ -66,6 +66,8 @@
   var picksBeforeSave = null; // numbers shown before the last save
   var changedPicks = [];      // picks that are new after the last save
   var justUpdated = false;    // show "Updated for next bet" banner
+  var pendingResults = [];    // tapped results, saved when RUN is pressed
+  var resultShown = false;    // Step 2 visible after RUN
 
   // ---------- helpers ----------
   function $(id) { return document.getElementById(id); }
@@ -274,6 +276,9 @@
   }
 
   function renderPredict() {
+    var section = $("resultSection");
+    if (section) section.classList.toggle("hidden", !resultShown);
+    if (!resultShown) return;
     var spins = spinNumbers();
     var pred = M.predict(spins, {
       halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
@@ -286,8 +291,7 @@
       var box = document.createElement("div");
       box.className = "locked-box";
       box.innerHTML = "Add <b>" + M.MIN_SPINS_FOR_PREDICTION +
-        " results</b> to see your numbers.<br>You have added <b>" +
-        spins.length + "</b> so far. Tap <b>Add Result</b> below.";
+        " results</b> in Step 1, then tap <b>RUN</b>.";
       body.appendChild(box);
     } else {
       if (justUpdated) {
@@ -351,9 +355,9 @@
     // Advanced colours
     var cb = $("colorBody");
     cb.innerHTML = "";
-    pred.colors.forEach(function (c) {
+    pred.colors.slice(0, 3).forEach(function (c, ci) {
       var row = document.createElement("div");
-      row.className = "color-row";
+      row.className = "color-row" + (ci === 0 ? " top-color" : "");
       var sw = document.createElement("div");
       sw.className = "color-swatch"; sw.style.background = c.hex;
       var main = document.createElement("div");
@@ -399,62 +403,98 @@
     bb.appendChild(note);
   }
 
-  function renderLog() {
-    var spins = allSpins();
-    var last = spins[spins.length - 1];
-    $("lastSpin").innerHTML = last
-      ? "Last result: <b>" + last.number + "</b> · " +
-        M.NUMBER_COLOR[last.number].name + " · " +
-        (M.isSmall(last.number) ? "Small" : "Big") +
-        "<br><span class='total-line'>Total results saved: " +
-        spins.length + "</span>"
-      : "No results yet. Tap the number that just came.";
+  // Step 1 strip: most recent saved results + newly tapped (pending).
+  function renderStrip() {
+    var saved = spinNumbers();
+    var recent = saved.slice(-15);
+    var strip = $("resultStrip");
+    if (!strip) return;
+    strip.innerHTML = "";
+    if (!recent.length && !pendingResults.length) {
+      strip.innerHTML = "<span class='strip-empty'>No results yet. " +
+        "Tap numbers below, oldest first.</span>";
+    }
+    recent.forEach(function (n, i) {
+      var chip = document.createElement("span");
+      chip.className = "chip strip-chip" +
+        (i === recent.length - 1 && !pendingResults.length ? " latest" : "");
+      chip.textContent = n;
+      chip.style.background = M.NUMBER_COLOR[n].hex;
+      strip.appendChild(chip);
+    });
+    pendingResults.forEach(function (n, i) {
+      var chip = document.createElement("span");
+      chip.className = "chip strip-chip pending" +
+        (i === pendingResults.length - 1 ? " latest" : "");
+      chip.textContent = n;
+      chip.style.background = M.NUMBER_COLOR[n].hex;
+      strip.appendChild(chip);
+    });
+    var total = saved.length + pendingResults.length;
+    $("stripCount").innerHTML = "Total results: <b>" + total + "</b>" +
+      (pendingResults.length
+        ? " · <b>" + pendingResults.length + " new</b> tapped — tap RUN to save"
+        : "") +
+      (total < M.MIN_SPINS_FOR_PREDICTION
+        ? "<br>Add " + (M.MIN_SPINS_FOR_PREDICTION - total) + " more to use RUN."
+        : "");
+    var runBtn = $("runBtn");
+    if (runBtn) {
+      runBtn.disabled = total < M.MIN_SPINS_FOR_PREDICTION || saveInFlight;
+      runBtn.textContent = pendingResults.length ? "RUN" : "RUN";
+    }
+    $("runHint").textContent = total < M.MIN_SPINS_FOR_PREDICTION
+      ? "You need at least " + M.MIN_SPINS_FOR_PREDICTION + " results."
+      : pendingResults.length
+        ? "Tap RUN. Your new results will save and numbers will update."
+        : "Tap RUN to see your numbers.";
+    $("undoTapBtn").disabled = !pendingResults.length;
+    $("clearTapBtn").disabled = !pendingResults.length;
   }
 
-  async function tapResult(num) {
-    // Brief lockout stops an accidental double-tap logging the
-    // same result twice; real repeats can be tapped after it.
-    if (Date.now() - lastSaveAt < 500) return;
-    var ok = await saveNumbers([num]);
-    if (ok) {
-      showTab("predict");
-      toast("Result " + num + " saved. Picks updated.");
+  function tapResult(num) {
+    if (saveInFlight) return;
+    pendingResults.push(num);
+    renderStrip();
+  }
+
+  async function runPredict() {
+    var total = spinNumbers().length + pendingResults.length;
+    if (total < M.MIN_SPINS_FOR_PREDICTION) {
+      toast("Add at least " + M.MIN_SPINS_FOR_PREDICTION + " results first.", true);
+      return;
     }
+    if (pendingResults.length) {
+      var toSave = pendingResults.slice();
+      var ok = await saveNumbers(toSave);
+      if (!ok) { renderStrip(); return; }
+      pendingResults = [];
+      toast(toSave.length === 1
+        ? "Result " + toSave[0] + " saved. Picks updated."
+        : toSave.length + " results saved. Picks updated.");
+    } else {
+      justUpdated = false;
+    }
+    resultShown = true;
+    renderAll();
+    var section = $("resultSection");
+    if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function buildGrid() {
-    var grid = $("numberGrid");
     var quick = $("quickAddGrid");
-    grid.innerHTML = "";
-    if (quick) quick.innerHTML = "";
+    if (!quick) return;
+    quick.innerHTML = "";
     for (var n = 0; n < 28; n++) {
       (function (num) {
-        var btn = document.createElement("button");
-        btn.className = "num-btn";
-        btn.textContent = num;
-        btn.style.background = M.NUMBER_COLOR[num].hex;
-        btn.addEventListener("click", function () { tapResult(num); });
-        grid.appendChild(btn);
-        if (quick) {
-          var q = document.createElement("button");
-          q.className = "num-btn quick-btn";
-          q.textContent = num;
-          q.style.background = M.NUMBER_COLOR[num].hex;
-          q.addEventListener("click", function () { tapResult(num); });
-          quick.appendChild(q);
-        }
+        var q = document.createElement("button");
+        q.className = "num-btn quick-btn";
+        q.textContent = num;
+        q.style.background = M.NUMBER_COLOR[num].hex;
+        q.addEventListener("click", function () { tapResult(num); });
+        quick.appendChild(q);
       })(n);
     }
-    var legend = $("colorLegend");
-    legend.innerHTML = "";
-    M.COLOR_GROUPS.forEach(function (g) {
-      var span = document.createElement("span");
-      var i = document.createElement("i");
-      i.style.background = g.hex;
-      span.appendChild(i);
-      span.appendChild(document.createTextNode(g.name + " ×" + g.multiplier));
-      legend.appendChild(span);
-    });
   }
 
   function renderStats() {
@@ -636,7 +676,10 @@
     $("modeBanner").className = "demo-banner hidden";
     // Clear any owner content so nothing lingers behind the lock.
     ["predictBody", "colorBody", "basicBody", "statsBody", "historyBody",
-     "accountBody", "lastSpin"].forEach(function (id) { $(id).innerHTML = ""; });
+     "accountBody", "resultStrip", "stripCount"].forEach(function (id) {
+       var el = $(id); if (el) el.innerHTML = "";
+     });
+    pendingResults = []; resultShown = false; justUpdated = false;
     $("historyCount").textContent = "";
 
     var body = $("lockedBody");
@@ -693,8 +736,8 @@
     $("appMain").classList.remove("hidden");
     $("bottomNav").classList.remove("hidden");
     renderBanner();
+    renderStrip();
     renderPredict();
-    renderLog();
     renderStats();
     renderHistory();
     renderAccount();
@@ -703,6 +746,22 @@
   // ---------- wiring ----------
   document.querySelectorAll(".nav-btn").forEach(function (btn) {
     btn.addEventListener("click", function () { showTab(btn.dataset.tab); });
+  });
+
+  $("runBtn").addEventListener("click", runPredict);
+  $("undoTapBtn").addEventListener("click", function () {
+    pendingResults.pop();
+    renderStrip();
+  });
+  $("clearTapBtn").addEventListener("click", function () {
+    pendingResults = [];
+    renderStrip();
+  });
+  $("addNextBtn").addEventListener("click", function () {
+    showTab("home");
+    var card = $("step1Card");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+    toast("Tap the next result, then RUN.");
   });
 
   $("bulkBtn").addEventListener("click", async function () {
@@ -717,7 +776,7 @@
       $("bulkResult").textContent = "Added " + parsed.numbers.length + " results." +
         (parsed.invalid.length
           ? " These were not added: " + parsed.invalid.join(", ") + "." : "");
-      showTab("predict");
+      resultShown = true; showTab("home");
       toast("History added. Picks updated.");
     }
   });
@@ -759,7 +818,7 @@
       if (existing && !confirm("Your old history is already added (" + existing +
           " results). Add it again? It will double.")) return;
       var ok = await saveNumbers(window.WheelSeed.SEED_SPINS.slice(), "seed");
-      if (ok) { showTab("predict"); toast("Old history added. Picks updated."); }
+      if (ok) { resultShown = true; showTab("home"); toast("Old history added. Picks updated."); }
     });
   }
 

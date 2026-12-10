@@ -1,5 +1,5 @@
 // Lucky Wheel Predictor service worker — cache-first app shell.
-var CACHE = "lwp-v3";
+var CACHE = "lwp-v4";
 var SHELL = [
   "./",
   "index.html",
