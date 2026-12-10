@@ -1,0 +1,664 @@
+// Lucky Wheel Predictor — app logic.
+// Storage rules (lessons from Lucky Race Predictor lrp-v25):
+//  - Duplicate-tap guard: a save in flight blocks further taps.
+//  - Cloud failure is shown honestly; a spin is never reported saved
+//    when the server rejected it.
+//  - If the wheel_spins table does not exist yet, spins save on this
+//    device with a clear banner, and can be synced to the cloud later
+//    from the Account tab. Nothing is silently dropped.
+//  - Saved spins are permanent; only the user can delete their own.
+(function () {
+  "use strict";
+
+  var APP_VERSION = "v1";
+  var CONFIG = window.LWP_CONFIG || {};
+  var M = window.WheelModel;
+  var LOCAL_KEY = "lwp_local_spins_v1";
+
+  var sb = null;
+  var currentUser = null;
+  var cloudReady = false;   // signed in AND wheel_spins table reachable
+  var tableMissing = false;
+  var cloudSpins = [];      // [{id, number, created_at}] oldest first
+  var localSpins = loadLocal(); // [{number, created_at, source}] oldest first
+  // First run: seed the owner's dictated history (96 spins, marked
+  // source "seed") so prediction works immediately.
+  if (!localStorage.getItem("lwp_seed_applied_v1")) {
+    if (localSpins.length === 0 && window.WheelSeed) {
+      localSpins = window.WheelSeed.SEED_SPINS.map(function (n) {
+        return { number: n, created_at: null, source: "seed" };
+      });
+      saveLocal();
+    }
+    try { localStorage.setItem("lwp_seed_applied_v1", "1"); } catch (e) {}
+  }
+  var saveInFlight = false;
+  var lastSaveAt = 0;
+
+  // ---------- helpers ----------
+  function $(id) { return document.getElementById(id); }
+  function pct(p, digits) { return (p * 100).toFixed(digits == null ? 1 : digits) + "%"; }
+  function toast(msg, isError) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = "toast" + (isError ? " error" : "");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.className = "toast hidden"; }, 3200);
+  }
+  function loadLocal() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter(function (s) { return M.isValidNumber(s.number); }) : [];
+    } catch (e) { return []; }
+  }
+  function saveLocal() {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(localSpins)); } catch (e) { /* full/blocked */ }
+  }
+  // All spins oldest-first: cloud history, then device-only spins
+  // (device spins are the ones logged while cloud was unavailable,
+  // so they belong at the recent end until synced).
+  function allSpins() {
+    return cloudSpins.concat(localSpins.map(function (s) {
+      return { id: null, number: s.number, created_at: s.created_at,
+               source: s.source || "live", local: true };
+    }));
+  }
+  function spinNumbers() { return allSpins().map(function (s) { return s.number; }); }
+  function cloudMode() { return !!(sb && currentUser && cloudReady); }
+
+  function isTableMissingError(err) {
+    if (!err) return false;
+    var msg = String(err.message || err.code || "");
+    return err.code === "42P01" || err.code === "PGRST205" ||
+      /wheel_spins/.test(msg) && /(does not exist|schema cache|not find)/i.test(msg);
+  }
+
+  // ---------- cloud ----------
+  async function loadCloudSpins() {
+    if (!sb || !currentUser) return;
+    var all = [], from = 0, page = 1000;
+    while (true) {
+      var res = await sb.from("wheel_spins")
+        .select("id, number, created_at, source")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + page - 1);
+      if (res.error) {
+        if (isTableMissingError(res.error)) {
+          tableMissing = true; cloudReady = false;
+        } else {
+          toast("Could not load cloud spins: " + res.error.message, true);
+        }
+        return;
+      }
+      all = all.concat(res.data || []);
+      if (!res.data || res.data.length < page) break;
+      from += page;
+    }
+    tableMissing = false;
+    cloudReady = true;
+    cloudSpins = all;
+  }
+
+  // Returns saved row, or null on failure (caller shows honest error).
+  // entries: [{number, source}] oldest first. created_at is staggered
+  // 1s apart ending now so bulk/seed order survives in the cloud
+  // (identical timestamps + random uuids would scramble history).
+  async function cloudInsert(entries) {
+    var base = Date.now() - entries.length * 1000;
+    var rows = entries.map(function (e, i) {
+      return { user_id: currentUser.id, number: e.number,
+               source: e.source || "live",
+               created_at: new Date(base + (i + 1) * 1000).toISOString() };
+    });
+    var res = await sb.from("wheel_spins").insert(rows)
+      .select("id, number, created_at, source");
+    if (res.error) {
+      if (isTableMissingError(res.error)) { tableMissing = true; cloudReady = false; }
+      return { error: res.error };
+    }
+    // Keep oldest-first order even if the DB returns rows unordered.
+    var saved = (res.data || []).slice().sort(function (a, b) {
+      return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
+    });
+    cloudSpins = cloudSpins.concat(saved);
+    return { saved: saved };
+  }
+
+  async function syncLocalToCloud() {
+    if (!cloudMode() || localSpins.length === 0) return;
+    var numbers = localSpins.map(function (s) { return s.number; });
+    var out = await cloudInsert(localSpins.map(function (s) {
+      return { number: s.number, source: s.source || "live" };
+    }));
+    if (out.error) {
+      toast("Sync failed: " + out.error.message, true);
+      return;
+    }
+    localSpins = [];
+    saveLocal();
+    toast("Synced " + numbers.length + " spin(s) to the cloud.");
+    renderAll();
+  }
+
+  // ---------- saving ----------
+  async function saveNumbers(numbers, source) {
+    if (saveInFlight) { toast("Saving… please wait."); return false; }
+    if (!numbers.length) return false;
+    saveInFlight = true;
+    setGridEnabled(false);
+    try {
+      if (sb && currentUser && !tableMissing) {
+        if (!cloudReady) await loadCloudSpins();
+        if (cloudMode()) {
+          var out = await cloudInsert(numbers.map(function (n) {
+            return { number: n, source: source || "live" };
+          }));
+          if (out.error) {
+            toast("Could not save to server — check connection and tap again.", true);
+            return false;
+          }
+        } else {
+          // Signed in but table not created yet: device save, clearly told.
+          numbers.forEach(function (n) {
+            localSpins.push({ number: n, created_at: new Date().toISOString(),
+                              source: source || "live" });
+          });
+          saveLocal();
+          toast("Saved on this device (cloud table not set up yet).");
+        }
+      } else {
+        numbers.forEach(function (n) {
+          localSpins.push({ number: n, created_at: new Date().toISOString(),
+                            source: source || "live" });
+        });
+        saveLocal();
+      }
+      lastSaveAt = Date.now();
+      renderAll();
+      return true;
+    } finally {
+      saveInFlight = false;
+      setGridEnabled(true);
+    }
+  }
+
+  async function deleteSpin(spin) {
+    if (spin.local || !spin.id) {
+      var idx = localSpins.findIndex(function (s) {
+        return s.number === spin.number && s.created_at === spin.created_at;
+      });
+      if (idx >= 0) { localSpins.splice(idx, 1); saveLocal(); }
+      renderAll();
+      return;
+    }
+    if (!cloudMode()) { toast("Sign in to delete cloud spins.", true); return; }
+    var res = await sb.from("wheel_spins").delete().eq("id", spin.id);
+    if (res.error) {
+      toast("Could not delete on server: " + res.error.message, true);
+      return;
+    }
+    cloudSpins = cloudSpins.filter(function (s) { return s.id !== spin.id; });
+    renderAll();
+  }
+
+  // ---------- rendering ----------
+  function setGridEnabled(on) {
+    document.querySelectorAll(".num-btn").forEach(function (b) { b.disabled = !on; });
+  }
+
+  function renderBanner() {
+    var b = $("modeBanner");
+    if (sb && currentUser && tableMissing) {
+      b.textContent = "Cloud table not set up yet — spins are saving on this device. " +
+        "Run sql/wheel-spins.sql in Supabase, then sync from the Account tab.";
+      b.className = "demo-banner";
+    } else if (!currentUser) {
+      b.textContent = "Device mode — spins save on this phone. Sign in (Account tab) " +
+        "to keep them in the cloud permanently.";
+      b.className = "demo-banner";
+    } else {
+      b.className = "demo-banner hidden";
+    }
+  }
+
+  function renderPredict() {
+    var spins = spinNumbers();
+    var pred = M.predict(spins, {
+      halfLife: CONFIG.HISTORY_HALF_LIFE_SPINS || 25,
+      priorStrength: CONFIG.PRIOR_STRENGTH || 50
+    });
+
+    var body = $("predictBody");
+    body.innerHTML = "";
+    if (!pred.ready) {
+      var box = document.createElement("div");
+      box.className = "locked-box";
+      box.innerHTML = "Prediction unlocks after <b>" + M.MIN_SPINS_FOR_PREDICTION +
+        " logged spins</b>.<br>You have <b>" + spins.length + "</b> so far — add " +
+        (M.MIN_SPINS_FOR_PREDICTION - spins.length) +
+        " more on the Log Spin tab (paste past history to unlock instantly).";
+      body.appendChild(box);
+    } else {
+      var grid = document.createElement("div");
+      grid.className = "pick-grid";
+      pred.recommended.forEach(function (r, i) {
+        var card = document.createElement("div");
+        card.className = "pick-card" + (i === 0 ? " top" : "");
+        var num = document.createElement("div");
+        num.className = "pick-num"; num.textContent = r.number;
+        var p = document.createElement("div");
+        p.className = "pick-pct"; p.textContent = pct(r.prob);
+        var dot = document.createElement("div");
+        dot.className = "pick-dot";
+        dot.style.background = M.NUMBER_COLOR[r.number].hex;
+        card.appendChild(num); card.appendChild(p); card.appendChild(dot);
+        grid.appendChild(card);
+      });
+      body.appendChild(grid);
+
+      var backup = document.createElement("div");
+      backup.className = "backup-row";
+      backup.innerHTML = "Backup pick: <b>" + pred.backup.number + "</b> (" +
+        pct(pred.backup.prob) + ") · " + M.NUMBER_COLOR[pred.backup.number].name;
+      body.appendChild(backup);
+
+      var cov = document.createElement("div");
+      cov.className = "coverage";
+      cov.innerHTML = "These " + pred.recommended.length + " numbers together cover about <b>" +
+        pct(pred.coverage, 0) + "</b> of spins, based on " + spins.length +
+        " logged spins + the game's number curve.";
+      body.appendChild(cov);
+    }
+
+    // Advanced colours
+    var cb = $("colorBody");
+    cb.innerHTML = "";
+    pred.colors.forEach(function (c) {
+      var row = document.createElement("div");
+      row.className = "color-row";
+      var sw = document.createElement("div");
+      sw.className = "color-swatch"; sw.style.background = c.hex;
+      var main = document.createElement("div");
+      main.className = "color-main";
+      var name = document.createElement("div");
+      name.className = "color-name"; name.textContent = c.name;
+      var nums = document.createElement("div");
+      nums.className = "color-nums";
+      nums.textContent = c.numbers.join(" · ") + "  —  pays ×" + c.multiplier;
+      main.appendChild(name); main.appendChild(nums);
+      var figs = document.createElement("div");
+      figs.className = "color-figs";
+      var cp = document.createElement("div");
+      cp.className = "color-pct"; cp.textContent = pct(c.prob);
+      var cm = document.createElement("div");
+      cm.className = "color-mult";
+      cm.textContent = "return ≈ " + pct(c.expectedReturn, 0);
+      figs.appendChild(cp); figs.appendChild(cm);
+      row.appendChild(sw); row.appendChild(main); row.appendChild(figs);
+      cb.appendChild(row);
+    });
+
+    // Basic Small/Big
+    var bb = $("basicBody");
+    bb.innerHTML = "";
+    var bar = document.createElement("div");
+    bar.className = "lean-bar";
+    var s = document.createElement("div");
+    s.className = "lean-small";
+    s.style.width = (pred.smallProb * 100) + "%";
+    s.textContent = "Small 0–13 · " + pct(pred.smallProb, 0);
+    var g = document.createElement("div");
+    g.className = "lean-big";
+    g.style.width = (pred.bigProb * 100) + "%";
+    g.textContent = "Big 14–27 · " + pct(pred.bigProb, 0);
+    bar.appendChild(s); bar.appendChild(g);
+    bb.appendChild(bar);
+    var note = document.createElement("div");
+    note.className = "lean-note";
+    var lean = Math.abs(pred.smallProb - 0.5) < 0.02
+      ? "Almost exactly 50/50 — no real lean either way."
+      : "Slight lean to <b>" + (pred.smallProb > 0.5 ? "Small" : "Big") +
+        "</b> from recent history. The true curve is exactly 50/50, so treat this as a nudge, not a signal.";
+    note.innerHTML = lean + " Odd " + pct(pred.oddProb, 0) +
+      " · Even " + pct(pred.evenProb, 0) + ".";
+    bb.appendChild(note);
+  }
+
+  function renderLog() {
+    var spins = allSpins();
+    var last = spins[spins.length - 1];
+    $("lastSpin").innerHTML = last
+      ? "Last result: <b>" + last.number + "</b> (" +
+        M.NUMBER_COLOR[last.number].name + ", " +
+        (M.isSmall(last.number) ? "Small" : "Big") + " " +
+        (M.isOdd(last.number) ? "Odd" : "Even") + ") · " +
+        spins.length + " spins saved"
+      : "No spins saved yet — tap the number that came up.";
+  }
+
+  function buildGrid() {
+    var grid = $("numberGrid");
+    grid.innerHTML = "";
+    for (var n = 0; n < 28; n++) {
+      (function (num) {
+        var btn = document.createElement("button");
+        btn.className = "num-btn";
+        btn.textContent = num;
+        btn.style.background = M.NUMBER_COLOR[num].hex;
+        btn.addEventListener("click", async function () {
+          // Brief lockout stops an accidental double-tap logging the
+          // same result twice; real repeats can be tapped after it.
+          if (Date.now() - lastSaveAt < 500) return;
+          var ok = await saveNumbers([num]);
+          if (ok) toast("Spin " + num + " saved.");
+        });
+        grid.appendChild(btn);
+      })(n);
+    }
+    var legend = $("colorLegend");
+    legend.innerHTML = "";
+    M.COLOR_GROUPS.forEach(function (g) {
+      var span = document.createElement("span");
+      var i = document.createElement("i");
+      i.style.background = g.hex;
+      span.appendChild(i);
+      span.appendChild(document.createTextNode(g.name + " ×" + g.multiplier));
+      legend.appendChild(span);
+    });
+  }
+
+  function renderStats() {
+    var spins = spinNumbers();
+    var body = $("statsBody");
+    body.innerHTML = "";
+    if (!spins.length) {
+      body.innerHTML = "<p class='help-text'>No spins yet. Log results or paste past " +
+        "history on the Log Spin tab and stats will appear here.</p>";
+      return;
+    }
+    var st = M.stats(spins);
+
+    var cards = document.createElement("div");
+    cards.className = "stat-cards";
+    [
+      ["Total spins", st.total],
+      ["Small / Big", st.smallCount + " / " + st.bigCount],
+      ["Odd / Even", st.oddCount + " / " + st.evenCount],
+      ["Current streak",
+        st.streaks.small.current ? "Small ×" + st.streaks.small.current
+        : "Big ×" + st.streaks.big.current]
+    ].forEach(function (pair) {
+      var c = document.createElement("div");
+      c.className = "stat-card";
+      c.innerHTML = "<div class='k'></div><div class='v'></div>";
+      c.children[0].textContent = pair[0];
+      c.children[1].textContent = pair[1];
+      cards.appendChild(c);
+    });
+    body.appendChild(cards);
+
+    var stripTitle = document.createElement("h3");
+    stripTitle.className = "section-title";
+    stripTitle.textContent = "Last " + st.last50.length + " results";
+    body.appendChild(stripTitle);
+    var strip = document.createElement("div");
+    strip.className = "strip";
+    st.last50.slice().reverse().forEach(function (n) {
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = n;
+      chip.style.background = M.NUMBER_COLOR[n].hex;
+      strip.appendChild(chip);
+    });
+    body.appendChild(strip);
+
+    var tableTitle = document.createElement("h3");
+    tableTitle.className = "section-title";
+    tableTitle.innerHTML = "Frequency vs expected <span class='hint-note'>(hot/cold = last " +
+      st.windowSize + " spins)</span>";
+    body.appendChild(tableTitle);
+
+    var table = document.createElement("table");
+    table.className = "freq";
+    table.innerHTML = "<tr><th>Number</th><th>Seen</th><th>Expected</th>" +
+      "<th>Gap</th><th>Hot/Cold</th></tr>";
+    st.perNumber.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var hotCold = "—", cls = "";
+      if (st.windowSize >= 10) {
+        if (r.recentCount >= r.recentExpected + 2) { hotCold = "Hot"; cls = "hot"; }
+        else if (r.recentCount === 0 && r.recentExpected >= 1) { hotCold = "Cold"; cls = "cold"; }
+      }
+      tr.innerHTML =
+        "<td><span class='chip' style='background:" + M.NUMBER_COLOR[r.number].hex +
+          ";min-width:30px;height:30px'>" + r.number + "</span></td>" +
+        "<td>" + r.count + "</td>" +
+        "<td>" + r.expected.toFixed(1) + "</td>" +
+        "<td>" + (r.gap === null ? "never" : r.gap) + "</td>" +
+        "<td class='" + cls + "'>" + hotCold + "</td>";
+      table.appendChild(tr);
+    });
+    body.appendChild(table);
+  }
+
+  function renderHistory() {
+    var spins = allSpins();
+    $("historyCount").textContent = spins.length ? "(" + spins.length + " spins)" : "";
+    var body = $("historyBody");
+    body.innerHTML = "";
+    if (!spins.length) {
+      body.innerHTML = "<p class='help-text'>Nothing saved yet.</p>";
+      return;
+    }
+    spins.slice().reverse().slice(0, 200).forEach(function (spin) {
+      var row = document.createElement("div");
+      row.className = "hist-row";
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = spin.number;
+      chip.style.background = M.NUMBER_COLOR[spin.number].hex;
+      var label = document.createElement("span");
+      label.textContent = M.NUMBER_COLOR[spin.number].name + " · " +
+        (M.isSmall(spin.number) ? "Small" : "Big") + " " +
+        (M.isOdd(spin.number) ? "Odd" : "Even") +
+        (spin.source === "seed" ? " · seeded" :
+         spin.source === "import" ? " · imported" : "") +
+        (spin.local ? " · on device" : "");
+      var when = document.createElement("span");
+      when.className = "when";
+      when.textContent = spin.created_at
+        ? new Date(spin.created_at).toLocaleString()
+        : (spin.source === "seed" ? "dictated history" : "");
+      var del = document.createElement("button");
+      del.className = "hist-del";
+      del.textContent = "×";
+      del.title = "Delete this spin";
+      del.addEventListener("click", function () {
+        if (confirm("Delete spin " + spin.number + "? This cannot be undone.")) {
+          deleteSpin(spin);
+        }
+      });
+      row.appendChild(chip); row.appendChild(label);
+      row.appendChild(when); row.appendChild(del);
+      body.appendChild(row);
+    });
+    if (spins.length > 200) {
+      var more = document.createElement("p");
+      more.className = "help-text";
+      more.textContent = "Showing latest 200 of " + spins.length +
+        ". Export CSV for the full list.";
+      body.appendChild(more);
+    }
+  }
+
+  function renderAccount() {
+    var body = $("accountBody");
+    body.innerHTML = "";
+    if (!sb) {
+      body.innerHTML = "<p class='help-text'>Cloud is not configured; spins save on this device.</p>";
+      return;
+    }
+    if (currentUser) {
+      var info = document.createElement("p");
+      info.className = "help-text";
+      info.textContent = "Signed in as " + currentUser.email + ". " +
+        (cloudReady
+          ? cloudSpins.length + " spins in the cloud."
+          : tableMissing
+            ? "Cloud table not set up yet — spins are saving on this device."
+            : "Connecting to cloud…");
+      body.appendChild(info);
+
+      if (localSpins.length) {
+        var syncBtn = document.createElement("button");
+        syncBtn.className = "btn btn-yellow btn-wide";
+        syncBtn.textContent = "Sync " + localSpins.length + " device spin(s) to cloud";
+        syncBtn.disabled = !cloudReady;
+        syncBtn.addEventListener("click", syncLocalToCloud);
+        body.appendChild(syncBtn);
+        if (!cloudReady) {
+          var hint = document.createElement("p");
+          hint.className = "help-text";
+          hint.textContent = "Sync unlocks after sql/wheel-spins.sql is run in Supabase.";
+          body.appendChild(hint);
+        }
+      }
+
+      var out = document.createElement("button");
+      out.className = "btn btn-ghost btn-wide";
+      out.textContent = "Sign out";
+      out.addEventListener("click", async function () {
+        await sb.auth.signOut();
+        currentUser = null; cloudSpins = []; cloudReady = false;
+        renderAll();
+      });
+      body.appendChild(out);
+      return;
+    }
+
+    body.innerHTML =
+      "<p class='help-text'>Sign in with the same account as Lucky Race Predictor " +
+      "to keep wheel spins in the cloud permanently. New here? Create an account.</p>" +
+      "<div class='field'><label>Email</label><input id='authEmail' type='email' autocomplete='email'></div>" +
+      "<div class='field'><label>Password</label><input id='authPass' type='password' autocomplete='current-password'></div>";
+    var signIn = document.createElement("button");
+    signIn.className = "btn btn-yellow btn-wide";
+    signIn.textContent = "Sign in";
+    signIn.addEventListener("click", async function () {
+      var res = await sb.auth.signInWithPassword({
+        email: $("authEmail").value.trim(), password: $("authPass").value
+      });
+      if (res.error) toast(res.error.message, true);
+    });
+    var signUp = document.createElement("button");
+    signUp.className = "btn btn-ghost btn-wide";
+    signUp.textContent = "Create account";
+    signUp.addEventListener("click", async function () {
+      var res = await sb.auth.signUp({
+        email: $("authEmail").value.trim(), password: $("authPass").value
+      });
+      if (res.error) toast(res.error.message, true);
+      else toast("Account created — check your email to confirm, then sign in.");
+    });
+    body.appendChild(signIn);
+    body.appendChild(signUp);
+  }
+
+  function renderAll() {
+    renderBanner();
+    renderPredict();
+    renderLog();
+    renderStats();
+    renderHistory();
+    renderAccount();
+  }
+
+  // ---------- wiring ----------
+  document.querySelectorAll(".nav-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".nav-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.querySelectorAll(".tab").forEach(function (t) {
+        t.classList.toggle("active", t.id === "tab-" + btn.dataset.tab);
+      });
+      window.scrollTo(0, 0);
+    });
+  });
+
+  $("bulkBtn").addEventListener("click", async function () {
+    var parsed = M.parseBulk($("bulkInput").value);
+    if (!parsed.numbers.length) {
+      $("bulkResult").textContent = "No valid numbers found. Paste numbers 0–27, oldest first.";
+      return;
+    }
+    var ok = await saveNumbers(parsed.numbers, "import");
+    if (ok) {
+      $("bulkInput").value = "";
+      $("bulkResult").textContent = "Added " + parsed.numbers.length + " spin(s)." +
+        (parsed.invalid.length
+          ? " Skipped invalid: " + parsed.invalid.join(", ") + "." : "");
+      toast("History added: " + parsed.numbers.length + " spins.");
+    }
+  });
+
+  $("undoBtn").addEventListener("click", function () {
+    var spins = allSpins();
+    if (!spins.length) { toast("Nothing to undo."); return; }
+    deleteSpin(spins[spins.length - 1]);
+    toast("Last spin removed.");
+  });
+
+  $("exportBtn").addEventListener("click", function () {
+    var spins = allSpins();
+    if (!spins.length) { toast("Nothing to export yet."); return; }
+    var lines = ["number,color,size,odd_even,created_at,storage"];
+    spins.forEach(function (s) {
+      lines.push([s.number, M.NUMBER_COLOR[s.number].name,
+        M.isSmall(s.number) ? "Small" : "Big",
+        M.isOdd(s.number) ? "Odd" : "Even",
+        s.created_at || "",
+        (s.source || "live") + "-" + (s.local ? "device" : "cloud")].join(","));
+    });
+    var blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "lucky-wheel-spins.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  var seedBtn = $("seedBtn");
+  if (seedBtn && window.WheelSeed) {
+    seedBtn.textContent = "Import dictated history (" +
+      window.WheelSeed.SEED_SPINS.length + " spins)";
+    seedBtn.addEventListener("click", async function () {
+      var existing = allSpins().filter(function (s) { return s.source === "seed"; }).length;
+      if (existing && !confirm("Seeded history is already in the app (" + existing +
+          " spins). Import it again anyway? This will duplicate it.")) return;
+      var ok = await saveNumbers(window.WheelSeed.SEED_SPINS.slice(), "seed");
+      if (ok) toast("Dictated history imported.");
+    });
+  }
+
+  // ---------- init ----------
+  $("appVersion").textContent = APP_VERSION;
+  buildGrid();
+  renderAll();
+
+  if (window.supabase && CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
+    sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+    sb.auth.onAuthStateChange(async function (_event, session) {
+      currentUser = session ? session.user : null;
+      cloudSpins = []; cloudReady = false;
+      if (currentUser) await loadCloudSpins();
+      renderAll();
+    });
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache optional */ });
+  }
+})();

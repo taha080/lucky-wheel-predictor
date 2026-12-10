@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a0a5e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%236c2bd9'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%23ffd21f'/%3E%3C/svg%3E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lucky Wheel">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+<title>Lucky Wheel Predictor</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div id="app">
+  <header class="app-header">
+    <div class="logo">LUCKY <span>WHEEL</span></div>
+    <div class="logo-sub">PREDICTOR</div>
+    <div class="logo-tag">Smart picks for Lucky 28 — Senior, Advanced &amp; Basic</div>
+    <div><span id="appVersion" class="app-version"></span></div>
+    <div id="modeBanner" class="demo-banner hidden"></div>
+  </header>
+
+  <main>
+    <!-- ============ PREDICT ============ -->
+    <section id="tab-predict" class="tab active">
+      <h2 class="section-title">Senior picks <span class="hint-note">(next spin)</span></h2>
+      <div id="predictBody"></div>
+
+      <h2 class="section-title">Advanced colours</h2>
+      <div id="colorBody"></div>
+
+      <h2 class="section-title">Basic — Small / Big</h2>
+      <div id="basicBody"></div>
+
+      <p class="honest-note">Honest note: every spin is independent — past results do not
+      change the next spin. These percentages blend the game's true number curve
+      (13 and 14 come most often, 0 and 27 rarest) with your recent history.
+      No predictor can guarantee a win; use this to pick sensibly, not to chase losses.</p>
+    </section>
+
+    <!-- ============ LOG SPIN ============ -->
+    <section id="tab-log" class="tab">
+      <h2 class="section-title">Log spin result</h2>
+      <p class="help-text">Tap the number that came up. It saves instantly and
+      permanently — predictions update from your full history.</p>
+      <div id="lastSpin" class="last-spin"></div>
+      <div id="numberGrid" class="number-grid"></div>
+      <div class="legend" id="colorLegend"></div>
+
+      <h2 class="section-title">Add past history</h2>
+      <p class="help-text">Paste past results oldest first, separated by spaces or
+      commas — for example: <b>11 6 14 14 15 13 15 7 2 9 20 8</b>.
+      At least 10 spins unlock the prediction.</p>
+      <textarea id="bulkInput" class="bulk-input" rows="4"
+        placeholder="Paste past spin numbers here (oldest first)"></textarea>
+      <button id="bulkBtn" class="btn btn-yellow btn-wide">Add history</button>
+      <button id="seedBtn" class="btn btn-ghost btn-wide">Import dictated history</button>
+      <div id="bulkResult" class="help-text"></div>
+    </section>
+
+    <!-- ============ STATS ============ -->
+    <section id="tab-stats" class="tab">
+      <h2 class="section-title">Stats</h2>
+      <div id="statsBody"></div>
+    </section>
+
+    <!-- ============ HISTORY ============ -->
+    <section id="tab-history" class="tab">
+      <h2 class="section-title">History <span id="historyCount" class="pick-count"></span></h2>
+      <div class="row-btns">
+        <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
+        <button id="undoBtn" class="btn btn-ghost">Undo last spin</button>
+      </div>
+      <div id="historyBody"></div>
+    </section>
+
+    <!-- ============ ACCOUNT ============ -->
+    <section id="tab-account" class="tab">
+      <h2 class="section-title">Account</h2>
+      <div id="accountBody"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button data-tab="predict" class="nav-btn active">Predict</button>
+    <button data-tab="log" class="nav-btn">Log Spin</button>
+    <button data-tab="stats" class="nav-btn">Stats</button>
+    <button data-tab="history" class="nav-btn">History</button>
+    <button data-tab="account" class="nav-btn">Account</button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/model.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

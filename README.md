@@ -1,0 +1,81 @@
+# Lucky Wheel Predictor
+
+Smart picks for Chamet's **Lucky 28** (Lucky Wheel) game — Senior, Advanced
+and Basic modes — from your own saved spin history.
+
+**Live demo:** https://taha080.github.io/lucky-wheel-predictor/
+
+## The game
+
+Each round produces one number, **0–27** (the sum of three digits 0–9), and the
+same result applies to all three modes:
+
+- **Basic** — Small (0–13) or Big (14–27). Exactly 50/50.
+- **Advanced** — bet on a colour group:
+  Red {0,1,26,27} ×125.0 · Orange {2,3,24,25} ×31.3 · Pink {4,5,22,23} ×13.9 ·
+  Dark Blue {6,7,20,21} ×7.8 · Sky Blue {8,9,18,19} ×5.0 ·
+  Green {10,11,16,17} ×3.8 · Grey {12,13,14,15} ×3.4
+- **Senior** — pick individual numbers 0–27.
+
+Because the number is a sum of three digits, probabilities follow a bell
+curve: **13 and 14 are most likely (7.5% each), 0 and 27 rarest (0.1% each)**.
+The Advanced multipliers are essentially exactly fair under this curve
+(group probability × multiplier ≈ 100%).
+
+## Features
+
+- **Senior picks** — after 10 logged spins, 7 recommended numbers with honest
+  percentages, a backup pick, and combined coverage.
+- **Advanced colour ranking** — each colour's probability, multiplier and
+  expected return.
+- **Basic lean** — Small/Big and Odd/Even percentages.
+- **One-tap logging** — colour-coded 0–27 grid, duplicate-tap guard, honest
+  cloud-save errors (never a fake "saved").
+- **Seeded history** — ships with 96 past results (dictated 10 Dec 2026),
+  clearly marked `seed`, so predictions work immediately. One-tap re-import
+  on the Log Spin tab.
+- **Bulk import** — paste past results (oldest first) to add history fast.
+- **Stats** — frequency vs bell-curve expectation, hot/cold, gap since last
+  seen, Small/Big and Odd/Even streaks, last-50 strip.
+- **History** — full list, CSV export, undo/delete your own spins.
+- **Cloud sync** — Supabase accounts (same login as Lucky Race Predictor);
+  spins are permanent and private per user (row level security). Works fully
+  on-device before sign-in or before the cloud table exists, with one-tap
+  sync afterwards.
+- **PWA** — installable, offline app shell.
+
+## How the prediction works
+
+Percentages blend two things:
+
+1. The game's true bell curve (counts as 50 pseudo-spins).
+2. Your logged history, recency-weighted (newest spin weight 1.0, halving
+   every 25 spins).
+
+With little history the curve dominates; with hundreds of spins your wheel's
+own behaviour takes over. **Honest limit:** every spin is independent — past
+results do not change the next spin, and no predictor can guarantee a win.
+This app shows correct probabilities and clean records so you pick sensibly
+and avoid the worst bets.
+
+## Tech stack
+
+- Vanilla HTML/CSS/JavaScript, phone-first, no build step
+- GitHub Pages hosting
+- Supabase (Postgres + Auth + RLS) for cloud spins — see `sql/wheel-spins.sql`
+- Pure model logic in `js/model.js`, shared by the app and Node tests
+
+## Run locally / tests
+
+Open `index.html` in a browser, or serve the folder with any static server.
+
+```bash
+node scripts/test-wheel.js   # model tests
+node scripts/test-seed.js    # seeded-history tests
+```
+
+## Cloud setup (one time)
+
+Run `sql/wheel-spins.sql` once in the Supabase SQL editor (project
+`alqqhzbgcodgdbbcrinm`). Until then the app saves spins on the device and
+offers one-tap sync from the Account tab.
