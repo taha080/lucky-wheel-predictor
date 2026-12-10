@@ -26,6 +26,6 @@ check("deleteSpin owner-guarded", /async function deleteSpin[\s\S]{0,120}if \(!i
 check("no sign-up path", !app.includes("signUp") && !html.includes("Create account"));
 check("no device/demo mode", !app.includes("Device mode"));
 check("gate clears owner content", app.includes('"predictBody", "colorBody", "basicBody", "statsBody", "historyBody"'));
-check("version v2", app.includes('APP_VERSION = "v2"') && sw.includes('"lwp-v2"'));
+check("version v3", app.includes('APP_VERSION = "v3"') && sw.includes('"lwp-v3"'));
 console.log(pass + " pass / " + fail + " fail");
 process.exit(fail ? 1 : 0);

@@ -19,7 +19,7 @@
   <header class="app-header">
     <div class="logo">LUCKY <span>WHEEL</span></div>
     <div class="logo-sub">PREDICTOR</div>
-    <div class="logo-tag">Smart picks for Lucky 28 — Senior, Advanced &amp; Basic</div>
+    <div class="logo-tag">Numbers for your next bet</div>
     <div><span id="appVersion" class="app-version"></span></div>
     <div id="modeBanner" class="demo-banner hidden"></div>
   </header>
@@ -37,38 +37,45 @@
   <main id="appMain" class="hidden">
     <!-- ============ PREDICT ============ -->
     <section id="tab-predict" class="tab active">
-      <h2 class="section-title">Senior picks <span class="hint-note">(next spin)</span></h2>
+      <h2 class="section-title big-title">Next bet numbers</h2>
+      <p class="refresh-hint">Add each result to refresh picks.</p>
       <div id="predictBody"></div>
 
-      <h2 class="section-title">Advanced colours</h2>
+      <h2 class="section-title">Add latest result</h2>
+      <p class="help-text">Tap the number that just came. Your picks will update.</p>
+      <div id="quickAddGrid" class="quick-grid"></div>
+
+      <h2 class="section-title">Best colours</h2>
       <div id="colorBody"></div>
 
-      <h2 class="section-title">Basic — Small / Big</h2>
+      <h2 class="section-title">Small or Big?</h2>
       <div id="basicBody"></div>
 
-      <p class="honest-note">Honest note: every spin is independent — past results do not
-      change the next spin. These percentages blend the game's true number curve
-      (13 and 14 come most often, 0 and 27 rarest) with your recent history.
-      No predictor can guarantee a win; use this to pick sensibly, not to chase losses.</p>
+      <details class="how-it-works">
+        <summary>How it works</summary>
+        <div id="howBody"></div>
+        <p>Every result is random. Past results do not change the next one,
+        and no app can guarantee a win. Middle numbers (13 and 14) come most
+        often. Numbers 0 and 27 come the least.</p>
+      </details>
     </section>
 
     <!-- ============ LOG SPIN ============ -->
     <section id="tab-log" class="tab">
-      <h2 class="section-title">Log spin result</h2>
-      <p class="help-text">Tap the number that came up. It saves instantly and
-      permanently — predictions update from your full history.</p>
+      <h2 class="section-title big-title">Tap the result number</h2>
+      <p class="help-text">Tap the number that just came. It saves, and your
+      next bet numbers update right away.</p>
       <div id="lastSpin" class="last-spin"></div>
       <div id="numberGrid" class="number-grid"></div>
       <div class="legend" id="colorLegend"></div>
 
       <h2 class="section-title">Add past history</h2>
-      <p class="help-text">Paste past results oldest first, separated by spaces or
-      commas — for example: <b>11 6 14 14 15 13 15 7 2 9 20 8</b>.
-      At least 10 spins unlock the prediction.</p>
+      <p class="help-text">Paste old results here, oldest first.
+      Example: <b>11 6 14 14 15 13 15 7 2 9 20 8</b></p>
       <textarea id="bulkInput" class="bulk-input" rows="4"
-        placeholder="Paste past spin numbers here (oldest first)"></textarea>
+        placeholder="Paste old result numbers here"></textarea>
       <button id="bulkBtn" class="btn btn-yellow btn-wide">Add history</button>
-      <button id="seedBtn" class="btn btn-ghost btn-wide">Import dictated history</button>
+      <button id="seedBtn" class="btn btn-ghost btn-wide">Add my old history</button>
       <div id="bulkResult" class="help-text"></div>
     </section>
 
@@ -83,7 +90,7 @@
       <h2 class="section-title">History <span id="historyCount" class="pick-count"></span></h2>
       <div class="row-btns">
         <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
-        <button id="undoBtn" class="btn btn-ghost">Undo last spin</button>
+        <button id="undoBtn" class="btn btn-ghost">Undo last result</button>
       </div>
       <div id="historyBody"></div>
     </section>
@@ -96,8 +103,8 @@
   </main>
 
   <nav id="bottomNav" class="bottom-nav hidden">
-    <button data-tab="predict" class="nav-btn active">Predict</button>
-    <button data-tab="log" class="nav-btn">Log Spin</button>
+    <button data-tab="predict" class="nav-btn active">Numbers</button>
+    <button data-tab="log" class="nav-btn">Add Result</button>
     <button data-tab="stats" class="nav-btn">Stats</button>
     <button data-tab="history" class="nav-btn">History</button>
     <button data-tab="account" class="nav-btn">Account</button>
