@@ -21,7 +21,7 @@
   var tableMissing = false;
   var cloudSpins = [];      // [{id, number, created_at}] oldest first
   var localSpins = loadLocal(); // [{number, created_at, source}] oldest first
-  // First run: seed the owner's dictated history (96 spins, marked
+  // First run: seed the owner's dictated history (166 spins, marked
   // source "seed") so prediction works immediately.
   if (!localStorage.getItem("lwp_seed_applied_v1")) {
     if (localSpins.length === 0 && window.WheelSeed) {

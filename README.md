@@ -31,7 +31,7 @@ The Advanced multipliers are essentially exactly fair under this curve
 - **Basic lean** — Small/Big and Odd/Even percentages.
 - **One-tap logging** — colour-coded 0–27 grid, duplicate-tap guard, honest
   cloud-save errors (never a fake "saved").
-- **Seeded history** — ships with 96 past results (dictated 10 Dec 2026),
+- **Seeded history** — ships with 166 past results (dictated 10 Dec 2026),
   clearly marked `seed`, so predictions work immediately. One-tap re-import
   on the Log Spin tab.
 - **Bulk import** — paste past results (oldest first) to add history fast.
